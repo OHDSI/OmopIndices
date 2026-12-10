@@ -1,6 +1,6 @@
 # Index definitions ----
 # One definition supplies the components, scoring and temporal rules used by
-# both addIndex() and indexCohort(). The four component types below cover the
+# both addIndex() and indexCohort(). The component types below cover the
 # current indices.
 #
 # An index is defined by a list of components (elements). Each component/element
@@ -30,12 +30,21 @@
 # score* = numeric contribution, e.g. "1L" or "0.15".
 # follow_up* = nonnegative days, or Inf.
 # group = optional scoring group; the first active component in the group wins.
-# require_age_range = c(5, Inf), optional inclusive age range AT THE EVENT.
-#   For example, a diagnosis recorded before age 5 never becomes eligible just
-#   because the person later turns 5.
+# require_age = 55, optional minimum age AT THE EVENT, inclusive. A range such
+#   as c(40, 65) sets inclusive lower and upper ages. An event recorded outside
+#   the range does not become eligible when the person reaches an eligible age.
 # Each qualifying event contributes once while active; repeated diagnoses do
 # not add points. With follow_up = 730, an event on day d is active through
 # d + 730 inclusive. With Inf, the component persists without expiry.
+#
+# **measurement_flag**
+# type* = "measurement_flag"
+# concept_set* = codelist identifying measurement records.
+# value_as_number* = inclusive numeric range for qualifying records.
+# score*, follow_up*, group = as for concept components. Any qualifying record
+# activates the component, even if a later measurement falls outside the range.
+# For indexCohort(), pair it in a group with one lifetime concept component
+# having the same score and no age requirement.
 #
 # **age_group**
 # type* = "age_group"
@@ -406,70 +415,167 @@ indexDefinitions$electronic_frailty_index <- c(
   )))
 
 ## Electronic Frailty Index 2 ----
-# efi2 <- c(
-#   activity_limitation = 0.15284 / 8.429,
-#   alcohol_harmful_intake = 0.23107 / 8.429,
-#   alcohol_missing = 0.13175 / 8.429,
-#   alcohol_previous_harmful_higher = 1.36434 / 8.429,
-#   atrial_fibrillation = 0.13025 / 8.429,
-#   cancer = 0.2406 / 8.429,
-#   cognitive_impairment = 0.10985 / 8.429,
-#   copd = 0.11683 / 8.429,
-#   dementia = 0.41715 / 8.429,
-#   dressing_grooming_problems = 0.05422 / 8.429,
-#   environment_problems = 0.11886 / 8.429,
-#   falls = 0.62743 / 8.429,
-#   fracture = 0.07353 / 8.429,
-#   fragility_fracture = 0.17425 / 8.429,
-#   heart_failure = 0.11086 / 8.429,
-#   housebound = 0.33254 / 8.429,
-#   hypotension_syncope = 0.18253 / 8.429,
-#   liver_problems = 0.23787 / 8.429,
-#   medication_management_problems = 0.32125 / 8.429,
-#   memory_concerns = 0.11915 / 8.429,
-#   mobility_problems = 0.46836 / 8.429,
-#   motor_neuron_disease = 0.35347 / 8.429,
-#   palliative_care = 0.5145 / 8.429,
-#   parkinsonism_tremor = 0.03537 / 8.429,
-#   peptic_ulcer = 0.05427 / 8.429,
-#   peripheral_vascular_disease = 0.02672 / 8.429,
-#   care_requirement = 0.21428 / 8.429,
-#   respiratory_disease = 0.01049 / 8.429,
-#   seizures = 0.02885 / 8.429,
-#   self_harm = 0.009 / 8.429,
-#   skin_ulcer = 0.21935 / 8.429,
-#   smoker_current = 0.10291 / 8.429,
-#   social_vulnerability = 0.23585 / 8.429,
-#   stroke = 0.10565 / 8.429,
-#   transient_ischemic_attack = 0.02305 / 8.429,
-#   weight_loss_anorexia = 0.19256 / 8.429
-# )
-#
-# indexDefinitions$electronic_frailty_index_2 <- list(
-#   components = c(
-#     conceptComponents(as.list(efi2)),
-#     list(
-#       bmi = list(
-#         type = "bmi", window = c(-Inf, 0), order = "last",
-#         score = list(
-#           missing = list(missing = TRUE, score = 0.25318 / 8.429),
-#           underweight = list(range = c(-Inf, 18.5), upperInclusive = FALSE,
-#                              score = 0.4417 / 8.429)
-#         )
-#       ),
-#       polypharmacy = list(
-#         type = "polypharmacy", window = c(-365, 0), overlap = TRUE,
-#         drugGroup = "ingredient drug_era",
-#         score = list(
-#           ten_or_more = list(range = c(10, Inf), score = 0.50801 / 8.429),
-#           five_to_nine = list(range = c(5, 9), score = 0.32301 / 8.429)
-#         )
-#       )
-#     )
-#   ),
-#   groupRule = "maximum",
-#   ageAdjustment = NULL
-# )
+indexDefinitions$electronic_frailty_index_2 <- list(
+  list(
+    type = "concept",
+    concept_set = "cancer",
+    follow_up = Inf,
+    score = 0.029
+  ),
+  list(
+    type = "concept",
+    concept_set = "copd_concept",
+    follow_up = Inf,
+    score = 0.014,
+    group = "copd"
+  ),
+  list(
+    type = "measurement_flag",
+    concept_set = "copd_measurement",
+    follow_up = Inf,
+    value_as_number = c(1, Inf),
+    score = 0.014,
+    group = "copd"
+  ),
+  list(
+    type = "concept",
+    concept_set = "dementia",
+    follow_up = Inf,
+    score = 0.049,
+    group = "cognition"
+  ),
+  list(
+    type = "concept",
+    concept_set = "dressing_or_grooming_problems",
+    follow_up = Inf,
+    score = 0.006
+  ),
+  list(
+    type = "concept",
+    concept_set = "environment_problems",
+    follow_up = Inf,
+    score = 0.014
+  ),
+  list(
+    type = "concept",
+    concept_set = "fracture",
+    follow_up = Inf,
+    score = 0.009,
+    require_age = 55
+  ),
+  list(
+    type = "concept",
+    concept_set = "fragility_fracture",
+    follow_up = Inf,
+    score = 0.021,
+    require_age = 55
+  ),
+  list(
+    type = "concept",
+    concept_set = "heart_failure",
+    follow_up = Inf,
+    score = 0.013
+  ),
+  list(
+    type = "concept",
+    concept_set = "liver_problems",
+    follow_up = Inf,
+    score = 0.028
+  ),
+  list(
+    type = "concept",
+    concept_set = "medication_management_problems",
+    follow_up = Inf,
+    score = 0.038
+  ),
+  # Add cognitive impairment before memory concerns in the cognition group.
+  list(
+    type = "concept",
+    concept_set = "memory_concerns",
+    follow_up = 5 * 365,
+    score = 0.014,
+    group = "cognition"
+  ),
+  list(
+    type = "concept",
+    concept_set = "mobility_problems",
+    follow_up = Inf,
+    score = 0.056
+  ),
+  list(
+    type = "concept",
+    concept_set = "motor_neuron_disease",
+    follow_up = Inf,
+    score = 0.042
+  ),
+  list(
+    type = "concept",
+    concept_set = "palliative_care",
+    follow_up = Inf,
+    score = 0.061
+  ),
+  list(
+    type = "concept",
+    concept_set = "parkinsonism_tremor",
+    follow_up = Inf,
+    score = 0.004
+  ),
+  list(
+    type = "concept",
+    concept_set = "peptic_ulcer_disease",
+    follow_up = 5 * 365,
+    score = 0.006
+  ),
+  list(
+    type = "polypharmacy",
+    name_style = "polypharmacy_categories",
+    overlap = FALSE,
+    follow_up = 90,
+    drug_group = "ingredient drug_era",
+    drug_groups = list(
+      list(
+        label = "5 to 9",
+        drug_range = c(5, 9),
+        score = 0.038
+      ),
+      list(
+        label = "10 or more",
+        drug_range = c(10, Inf),
+        score = 0.060
+      )
+    )
+  ),
+  list(
+    type = "concept",
+    concept_set = "requirement_for_care",
+    follow_up = Inf,
+    score = 0.025
+  ),
+  list(
+    type = "concept",
+    concept_set = "seizures",
+    follow_up = Inf,
+    score = 0.003
+  ),
+  list(
+    type = "concept",
+    concept_set = "self_harm",
+    follow_up = 5 * 365,
+    score = 0.001
+  ),
+  list(
+    type = "concept",
+    concept_set = "stroke",
+    follow_up = Inf,
+    score = 0.013
+  ),
+  list(
+    type = "concept",
+    concept_set = "transient_ischaemic_attack",
+    follow_up = Inf,
+    score = 0.003
+  )
+)
 
 requiredConcepts <- purrr::map(indexDefinitions, getNeededConcepts)
 
