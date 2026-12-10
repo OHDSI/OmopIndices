@@ -32,7 +32,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Add Body Mass Index measurement</h1>
-      <small class="dont-index">Source: <a href="https://github.com/OHDSI/OmopIndices/blob/v0.3.0/R/bmi.R" class="external-link"><code>R/bmi.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/OHDSI/OmopIndices/blob/main/R/bmi.R" class="external-link"><code>R/bmi.R</code></a></small>
       <div class="d-none name"><code>addBMI.Rd</code></div>
     </div>
 
@@ -46,8 +46,7 @@
 <span>  <span class="va">x</span>,</span>
 <span>  conceptSet <span class="op">=</span> <span class="fu"><a href="getIndexCodelist.html">getIndexCodelist</a></span><span class="op">(</span><span class="st">"body_mass_index"</span><span class="op">)</span>,</span>
 <span>  indexDate <span class="op">=</span> <span class="st">"cohort_start_date"</span>,</span>
-<span>  window <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="cn">Inf</span>, <span class="fl">0</span><span class="op">)</span>,</span>
-<span>  order <span class="op">=</span> <span class="st">"last"</span>,</span>
+<span>  lookbackDays <span class="op">=</span> <span class="cn">Inf</span>,</span>
 <span>  nameStyle <span class="op">=</span> <span class="st">"bmi"</span>,</span>
 <span>  categories <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  inObservation <span class="op">=</span> <span class="cn">TRUE</span>,</span>
@@ -73,14 +72,9 @@
 defines the index date.</p></dd>
 
 
-<dt id="arg-window">window<a class="anchor" aria-label="anchor" href="#arg-window"></a></dt>
-<dd><p>A numeric vector of length two, <code>c(min, max)</code>, defining the window for <code>BMI</code> in days relative to <code>indexDate</code>. Use <code>-Inf</code> or <code>Inf</code> for an unbounded lower or upper limit.</p></dd>
-
-
-<dt id="arg-order">order<a class="anchor" aria-label="anchor" href="#arg-order"></a></dt>
-<dd><p>A character string specifying how to select among multiple BMI
-measurements within the window: <code>last</code> (latest), <code>first</code> (earliest), <code>max</code>
-(highest), or <code>min</code> (lowest).</p></dd>
+<dt id="arg-lookbackdays">lookbackDays<a class="anchor" aria-label="anchor" href="#arg-lookbackdays"></a></dt>
+<dd><p>Nonnegative number of days to look back from <code>indexDate</code>,
+including both endpoints. The default, <code>Inf</code>, uses all prior measurements.</p></dd>
 
 
 <dt id="arg-namestyle">nameStyle<a class="anchor" aria-label="anchor" href="#arg-namestyle"></a></dt>
@@ -106,7 +100,8 @@ observation period.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>The table <code>x</code> with a new column containing the selected BMI value.</p>
+    <p>The table <code>x</code> with a new column containing the latest eligible BMI
+value. When several values occur on that day, the maximum is used.</p>
     </div>
 
     <div class="section level2">
@@ -133,7 +128,7 @@ observation period.</p></dd>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Creating local <span style="color: #0000BB;">&lt;cdm_reference&gt;</span> object.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Inserting <span style="color: #0000BB;">&lt;cdm_reference&gt;</span> into <span style="color: #0000BB;">duckdb</span>.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> duckdb keeps downloaded extensions and secrets in a temporary directory:</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #0000BB;">ℹ</span> /tmp/RtmptcUckz/duckdb</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #0000BB;">ℹ</span> /tmp/RtmpeIzzqJ/duckdb</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> This is removed when the R session ends.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">•</span> Extensions are re-downloaded each session.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">•</span> Secrets are lost.</span>
@@ -157,14 +152,14 @@ observation period.</p></dd>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Cohort <span style="font-weight: bold;">cohort</span> created.</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">cdm</span><span class="op">$</span><span class="va">cohort</span> <span class="op">|&gt;</span></span></span>
-<span class="r-in"><span>  <span class="fu">addBMI</span><span class="op">(</span>window <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">365</span>, <span class="fl">0</span><span class="op">)</span>, order <span class="op">=</span> <span class="st">"last"</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu">addBMI</span><span class="op">(</span>lookbackDays <span class="op">=</span> <span class="fl">365</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/select.html" class="external-link">select</a></span><span class="op">(</span><span class="va">subject_id</span>, <span class="va">cohort_start_date</span>, <span class="va">bmi</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://pillar.r-lib.org/reference/glimpse.html" class="external-link">glimpse</a></span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>9 unique codelist concept IDs are not present in `cdm$concept`.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Rows: ??</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Columns: 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $ subject_id        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> 140<span style="color: #949494;">, </span>140<span style="color: #949494;">, </span>140<span style="color: #949494;">, </span>149<span style="color: #949494;">, </span>299<span style="color: #949494;">, </span>348<span style="color: #949494;">, </span>369<span style="color: #949494;">, </span>439<span style="color: #949494;">, </span>580<span style="color: #949494;">, </span>580<span style="color: #949494;">, </span>67…</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $ cohort_start_date <span style="color: #949494; font-style: italic;">&lt;date&gt;</span> 1970-02-05<span style="color: #949494;">, </span>1994-05-10<span style="color: #949494;">, </span>1999-08-11<span style="color: #949494;">, </span>1985-09-03<span style="color: #949494;">, </span>197…</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $ subject_id        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> 57<span style="color: #949494;">, </span>80<span style="color: #949494;">, </span>86<span style="color: #949494;">, </span>144<span style="color: #949494;">, </span>144<span style="color: #949494;">, </span>222<span style="color: #949494;">, </span>394<span style="color: #949494;">, </span>578<span style="color: #949494;">, </span>578<span style="color: #949494;">, </span>764<span style="color: #949494;">, </span>776<span style="color: #949494;">, </span>…</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $ cohort_start_date <span style="color: #949494; font-style: italic;">&lt;date&gt;</span> 2003-05-21<span style="color: #949494;">, </span>1950-03-24<span style="color: #949494;">, </span>1954-08-13<span style="color: #949494;">, </span>1990-04-03<span style="color: #949494;">, </span>201…</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $ bmi               <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span>…</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
