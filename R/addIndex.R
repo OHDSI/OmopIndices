@@ -123,7 +123,7 @@ addIndex <- function(x,
       } else {
         cdm[[tmpCohort]] <- CohortConstructor::conceptCohort(
           cdm = cdm,
-          conceptSet = comp$conceptSet,
+          conceptSet = conceptSet[comp$conceptSet],
           name = tmpCohort,
           exit = "event_start_date",
           subsetCohort = indexCohort
@@ -137,6 +137,8 @@ addIndex <- function(x,
       }
 
       # join with index
+      cdm[[nm]] <- index
+      index <- cdm[[nm]]
       index <- index |>
         PatientProfiles::addCohortIntersectFlag(
           indexDate = indexDate,

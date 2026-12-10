@@ -19,6 +19,24 @@ indexCohort <- function(cdm,
   points <- getPointsMatrix(definition)
   cohortComponents <- getCohortComponents(definition)
 
+  # Combine equivalent concept and measurement flags before building episodes.
+  measurementFlags <- cohortComponents |>
+    purrr::keep(\(x) x$type == "measurement_flag")
+  for (flag in measurementFlags) {
+    groupMembers <- cohortComponents |>
+      purrr::keep(\(x) !is.null(flag$group) && identical(x$group, flag$group))
+    matches <- which(purrr::map_lgl(cohortComponents, \(x) {
+      x$type == "concept" && !is.null(flag$group) &&
+        identical(x$group, flag$group) && identical(x$score, flag$score) &&
+        identical(x$followUp, flag$followUp) && is.infinite(x$followUp) &&
+        is.null(x$censor) && is.null(x$requireAge) && is.null(x$measurement)
+    }))
+    if (length(groupMembers) != 2 || length(matches) != 1) {
+      cli::cli_abort("A measurement flag must have one equivalent lifetime concept component in its group.")
+    }
+    cohortComponents[[matches]]$measurement <- flag
+  }
+
   # get individuals of interest
   pref <- omopgenerics::tmpPrefix()
   if (!is.null(subsetCohort)) {
@@ -428,9 +446,43 @@ getEvents <- function(cdm, conceptSet, subset, nm) {
 }
 conceptEpisodes <- function(cdm, conceptSet, comp, subset, pref) {
   # get events of interest
-  conceptSet <- conceptSet[c(comp$conceptSet, comp$censor)]
   nm <- omopgenerics::uniqueTableName()
-  events <- getEvents(cdm, conceptSet, subset, nm)
+  events <- getEvents(cdm, conceptSet[c(comp$conceptSet, comp$censor)], subset, nm)
+
+  if (!is.null(comp$measurement)) {
+    measurement <- comp$measurement
+    measurementConcepts <- conceptSet[[measurement$conceptSet]]
+    records <- cdm$measurement |>
+      dplyr::filter(.data$measurement_concept_id %in% .env$measurementConcepts) |>
+      dplyr::inner_join(subset, by = "person_id")
+    lower <- measurement$valueAsNumber[1]
+    upper <- measurement$valueAsNumber[2]
+    if (is.finite(lower) && is.finite(upper)) {
+      records <- records |>
+        dplyr::filter(.data$value_as_number >= .env$lower, .data$value_as_number <= .env$upper)
+    } else if (is.finite(lower)) {
+      records <- records |>
+        dplyr::filter(.data$value_as_number >= .env$lower)
+    } else if (is.finite(upper)) {
+      records <- records |>
+        dplyr::filter(.data$value_as_number <= .env$upper)
+    } else {
+      records <- records |>
+        dplyr::filter(!is.na(.data$value_as_number))
+    }
+    combinedName <- omopgenerics::uniqueTableName()
+    events <- records |>
+      PatientProfiles::filterInObservation(indexDate = "measurement_date") |>
+      dplyr::transmute(
+        person_id = .data$person_id,
+        event_date = .data$measurement_date,
+        cohort_name = !!comp$conceptSet
+      ) |>
+      dplyr::union_all(events) |>
+      dplyr::compute(name = combinedName)
+    omopgenerics::dropSourceTable(cdm = cdm, name = nm)
+    nm <- combinedName
+  }
 
   censor <- !is.null(comp$censor)
   followUp <- comp$followUp
@@ -438,6 +490,29 @@ conceptEpisodes <- function(cdm, conceptSet, comp, subset, pref) {
 
   indexEvents <- events |>
     dplyr::rename("episode_start" = "event_date")
+  if (!is.null(comp$requireAge)) {
+    ageRange <- comp$requireAge
+    if (length(ageRange) == 1) ageRange <- c(ageRange, Inf)
+    minAge <- ageRange[1]
+    maxAge <- ageRange[2]
+    indexEvents <- indexEvents |>
+      PatientProfiles::addAgeQuery(indexDate = "episode_start", ageName = "event_age")
+    if (is.finite(minAge) && is.finite(maxAge)) {
+      indexEvents <- indexEvents |>
+        dplyr::filter(.data$event_age >= .env$minAge, .data$event_age <= .env$maxAge)
+    } else if (is.finite(minAge)) {
+      indexEvents <- indexEvents |>
+        dplyr::filter(.data$event_age >= .env$minAge)
+    } else if (is.finite(maxAge)) {
+      indexEvents <- indexEvents |>
+        dplyr::filter(.data$event_age <= .env$maxAge)
+    } else {
+      indexEvents <- indexEvents |>
+        dplyr::filter(!is.na(.data$event_age))
+    }
+    indexEvents <- indexEvents |>
+      dplyr::select(!"event_age")
+  }
 
   # end limit: end of observation or first censor event
   limits <- cdm$observation_period |>

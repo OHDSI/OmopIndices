@@ -9,7 +9,7 @@ getFormula <- function(definition) {
       }
 
       # if concept
-      if (x$type == "concept") {
+      if (x$type %in% c("concept", "measurement_flag")) {
         if (is.null(x$group)) {
           return(paste(x$score, "*", column))
         } else {
@@ -81,6 +81,22 @@ getAddComponents <- function(definition) {
 
   # concept flags
   defConcept <- definition[purrr::map_chr(definition, "type") == "concept"]
+  defConceptAge <- defConcept |>
+    purrr::keep(\(x) !is.null(x$require_age)) |>
+    purrr::map(\(x) {
+      list(
+        type = "cohort_flag",
+        conceptSet = x$concept_set,
+        window = c(-x$follow_up, 0),
+        requirements = list(ageRange = if (length(x$require_age) == 1) {
+          c(x$require_age, Inf)
+        } else {
+          x$require_age
+        })
+      )
+    })
+  defConcept <- defConcept |>
+    purrr::discard(\(x) !is.null(x$require_age))
   windows <- defConcept |>
     purrr::map(\(x) c(-x$follow_up, 0))
   defConcept <- unique(windows) |>
@@ -108,13 +124,25 @@ getAddComponents <- function(definition) {
       )
     })
 
-  c(defAgeGroups, defPoly, defConcept, defMeasurement)
+  # measurement flags
+  defMeasurementFlag <- definition[purrr::map_chr(definition, "type") == "measurement_flag"] |>
+    purrr::map(\(x) {
+      list(
+        type = "measurement_flag",
+        conceptSet = x$concept_set,
+        window = c(-x$follow_up, 0),
+        valueAsNumber = list(list(x$value_as_number)) |>
+          rlang::set_names(componentName(x))
+      )
+    })
+
+  c(defAgeGroups, defPoly, defConcept, defConceptAge, defMeasurement, defMeasurementFlag)
 }
 
 getPointsMatrix <- function(definition) {
   definition |>
     purrr::map(\(x) {
-      if (x$type == "concept") {
+      if (x$type %in% c("concept", "measurement_flag")) {
         dplyr::tibble(
           label = if (is.null(x$label)) x$concept_set else x$label,
           points = as.numeric(x$score)
@@ -184,7 +212,10 @@ getCohortComponents <- function(definition) {
         conceptSet = x$concept_set,
         followUp = x$follow_up
       )
+      if (!is.null(x$require_age)) comp$requireAge <- x$require_age
       if (!is.null(x$group)) {
+        comp$group <- x$group
+        comp$score <- x$score
         censor <- defConcept[seq_len(i - 1L)] |>
           purrr::keep(\(previous) identical(previous$group, x$group)) |>
           purrr::map_chr("concept_set")
@@ -193,13 +224,26 @@ getCohortComponents <- function(definition) {
       comp
     })
 
-  c(defAgeGroups, defPoly, defConcept)
+  # measurement flags
+  defMeasurementFlag <- definition[purrr::map_chr(definition, "type") == "measurement_flag"] |>
+    purrr::map(\(x) {
+      list(
+        type = "measurement_flag",
+        conceptSet = x$concept_set,
+        valueAsNumber = x$value_as_number,
+        followUp = x$follow_up,
+        group = x$group,
+        score = x$score
+      )
+    })
+
+  c(defAgeGroups, defPoly, defConcept, defMeasurementFlag)
 }
 
 getNeededConcepts <- function(definition) {
   definition |>
     purrr::map(\(x) {
-      if (x$type == "concept") {
+      if (x$type %in% c("concept", "measurement_flag")) {
         x$concept_set
       } else if (x$type == "measurement") {
         c(x$concept_set, as.character(unlist(purrr::map(x$measurement_groups, "measurement_concept"))))
