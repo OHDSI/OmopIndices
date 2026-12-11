@@ -2,7 +2,6 @@
 addIndex <- function(x,
                      definition,
                      indexDate,
-                     window,
                      conceptSet,
                      categories,
                      nameStyle,
@@ -12,7 +11,6 @@ addIndex <- function(x,
   x <- validateX(x, call = call)
   cdm <- omopgenerics::cdmReference(x)
   indexDate <- omopgenerics::validateColumn(indexDate, x, "date", call = call)
-  window <- omopgenerics::validateWindowArgument(window, snakeCase = FALSE, call = call, empty = TRUE)
   neededConcepts <- getNeededConcepts(definition)
   conceptSet <- validateConceptSet(conceptSet, neededConcepts, cdm, call = call)
   nameStyle <- validateNameStyle(nameStyle, x, call = call)
@@ -25,182 +23,146 @@ addIndex <- function(x,
   omopgenerics::assertList(categories, named = TRUE, class = "numeric", null = TRUE, call = call)
 
   # get components and formula from index definition
-  component <- getAddComponents(definition)
-  formula <- getFormula(definition)
-
-  component <- overwriteWindow(component, window, call)
+  components <- getComponents(definition)
 
   id <- omopgenerics::getPersonIdentifier(x)
-  q <- formula |>
-    rlang::set_names(nameStyle) |>
-    rlang::parse_exprs()
 
   # distinct entries
   nm <- omopgenerics::uniqueTableName()
   index <- x |>
-    dplyr::select(dplyr::any_of(c(id, indexDate))) |>
+    dplyr::select(dplyr::all_of(c("person_id" = id, "index_date" = indexDate))) |>
     dplyr::distinct() |>
-    dplyr::compute(name = nm)
-  on.exit(omopgenerics::dropSourceTable(cdm = cdm, name = nm))
-
-  # check if index needs to be a cohort
-  types <- purrr::map_chr(component, "type")
-  if (any(c("cohort_flag", "measurement_flag") %in% types)) {
-    indexCohort <- omopgenerics::uniqueTableName()
-    cdm[[indexCohort]] <- index |>
-      dplyr::rename(dplyr::all_of(
-        c("subject_id" = id, "cohort_start_date" = indexDate)
-      )) |>
-      dplyr::mutate(
-        cohort_definition_id = 1L,
-        cohort_end_date = .data$cohort_start_date
-      ) |>
-      dplyr::compute(name = indexCohort) |>
-      omopgenerics::newCohortTable(
-        cohortSetRef = NULL,
-        cohortAttritionRef = NULL,
-        cohortCodelistRef = NULL,
-        .softValidation = TRUE
-      )
-    on.exit(omopgenerics::dropSourceTable(cdm = cdm, name = indexCohort), add = TRUE)
-  }
+    dplyr::compute(name = nm) |>
+    addDbIndex("person_id")
 
   # instantiate components
-  for (comp in component) {
-    if (comp$type == "age_group") {
-      index <- index |>
-        PatientProfiles::addDemographics(
-          indexDate = indexDate,
-          ageGroup = comp$ageGroup,
-          age = FALSE,
-          sex = FALSE,
-          priorObservation = FALSE,
-          futureObservation = FALSE,
-          dateOfBirth = FALSE,
-          name = nm
-        )
-    } else if (comp$type == "polypharmacy") {
-      index <- index |>
-        addPolypharmacyInternal(
-          indexDate = indexDate,
-          window = comp$window,
-          overlap = comp$overlap,
-          group = comp$group,
-          categories = comp$categories,
-          nameStyle = comp$nameStyle,
-          name = nm
-        )
-    } else if (comp$type == "measurement") {
-      index <- index |>
-        addMeasurementInternal(
-          indexDate = indexDate,
-          conceptSet = conceptSet,
-          comp = comp,
-          name = nm
-        )
-    } else if (comp$type == "concept_flag") {
-      index <- index |>
-        PatientProfiles::addConceptIntersectFlag(
-          indexDate = indexDate,
-          conceptSet = conceptSet[comp$conceptSet],
-          window = comp$window,
-          nameStyle = "{concept_name}",
-          name = nm
-        )
-    } else if (comp$type %in% c("measurement_flag", "cohort_flag")) {
-      # instantiate cohort
-      tmpCohort <- omopgenerics::uniqueTableName()
+  nm2 <- omopgenerics::uniqueTableName()
+  components <- components |>
+    purrr::map(\(comp) getComponentRecords(index, comp, conceptSet)) |>
+    purrr::reduce(dplyr::union_all) |>
+    dplyr::compute(name = nm2)
 
-      if (comp$type == "measurement_flag") {
-        cdm[[tmpCohort]] <- CohortConstructor::measurementCohort(
-          cdm = cdm,
-          conceptSet = conceptSet[comp$conceptSet],
-          name = tmpCohort,
-          valueAsConcept = comp$valueAsConcept,
-          valueAsNumber = comp$valueAsNumber,
-          subsetCohort = indexCohort
-        )
-      } else {
-        cdm[[tmpCohort]] <- CohortConstructor::conceptCohort(
-          cdm = cdm,
-          conceptSet = comp$conceptSet,
-          name = tmpCohort,
-          exit = "event_start_date",
-          subsetCohort = indexCohort
-        )
-        # apply requirements
-        req <- comp$requirements
-        if (!is.null(req$ageRange)) {
-          cdm[[tmpCohort]] <- cdm[[tmpCohort]] |>
-            CohortConstructor::requireAge(ageRange = req$ageRange)
-        }
-      }
+  # drop intermediate tables
+  toDrop <- as.character(unlist(purrr::map(components, "to_drop")))
+  cdm <- omopgenerics::dropSourceTable(cdm = cdm, name = toDrop)
 
-      # join with index
-      index <- index |>
-        PatientProfiles::addCohortIntersectFlag(
-          indexDate = indexDate,
-          targetCohortTable = tmpCohort,
-          window = comp$window,
-          nameStyle = "{cohort_name}",
-          name = nm
-        )
+  # remove duplicates and resolve hierarchy
+  components <- components |>
+    dplyr::group_by(.data$person_id, .data$index_date, .data$group_id) |>
+    dplyr::filter(.data$group_hierarchy == min(.data$group_hierarchy, na.rm = TRUE)) |>
+    dplyr::distinct() |>
+    dplyr::compute(name = nm2)
 
-      # drop tmp cohorts
-      omopgenerics::dropSourceTable(cdm = cdm, name = tmpCohort)
-    }
-  }
-
+  # calculate score per person
+  q <- getScore(definition)
+  qc <- "dplyr::coalesce(.data[[nameStyle]], 0)" |>
+    rlang::set_names(nameStyle) |>
+    rlang::parse_exprs()
   # apply categories
   if (!is.null(categories)) {
-    qc <- qCategories(categories) |>
+    qcc <- qCategories(categories) |>
       rlang::set_names(paste0(nameStyle, "_categories")) |>
       rlang::parse_exprs()
-    q <- c(q, qc)
+    qc <- c(qc, qcc)
   }
-
-  # apply formula
   index <- index |>
-    dplyr::mutate(!!!q) |>
-    dplyr::select(dplyr::all_of(c(id, indexDate, outputColumns))) |>
+    dplyr::left_join(
+      components |>
+        dplyr::mutate(!!!q) |>
+        dplyr::group_by(.data$person_id, .data$index_date) |>
+        dplyr::summarise(!!nameStyle := sum(.data$score, na.rm = TRUE), .groups = "drop"),
+      by = c("person_id", "index_date")
+    ) |>
+    dplyr::mutate(!!!qc) |>
     dplyr::compute(name = nm)
+
+  # drop components table
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm2)
 
   # left join back to original table
   x <- x |>
-    dplyr::inner_join(index, by = c(id, indexDate)) |>
+    dplyr::inner_join(
+      index |>
+        dplyr::rename(!!id := "person_id", !!indexDate := "index_date"),
+      by = c(id, indexDate)
+    ) |>
     dplyr::compute(name = name)
+
+  # drop index table
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm)
 
   return(x)
 }
 
-overwriteWindow <- function(component, window, call) {
-  if (length(window) == 1) {
-    cli::cli_inform(c("!" = "Overwritting window settings."))
-    component <- component |>
-      purrr::map(\(x) {
-        if ("window" %in% names(x)) {
-          x$window <- window
-        }
-        return(x)
-      })
-  } else if (length(window) > 1) {
-    cli::cli_abort(c(x = "Only one window can be supplied."), call = call)
-  }
-  return(component)
-}
-
-neededConceptSet <- function(component) {
-  component |>
+getComponents <- function(definition) {
+  # groups of concept_set
+  componentsConcepts <- definition |>
+    purrr::keep(\(x) x$type == "concept_set") |>
+    (\(x) split(x, purrr::map_dbl(x, "lookback")))() |>
     purrr::map(\(x) {
-      nms <- c("conceptSet", "censor") |>
-        purrr::keep(\(col) col %in% names(x))
-      unlist(x[nms], use.names = FALSE)
+      list(
+        type = "concept_set",
+        concept_set = unique(purrr::map_chr(x, "concept_set")),
+        lookback = x[[1]]$lookback
+      )
     }) |>
-    purrr::flatten_chr() |>
-    unique() |>
-    sort()
-}
+    unname()
+  # groups of concept_set_with_requirements
+  concepts <- definition |>
+    purrr::keep(\(x) x$type == "concept_set_with_requirements")
+  componentsConceptsRequirements <- concepts |>
+    split(list(
+      purrr::map_dbl(concepts, "lookback"),
+      purrr::map(concepts, "require_age")
+    ), drop = TRUE) |>
+    purrr::map(\(x) {
+      list(
+        type = "concept_set_with_requirements",
+        concept_set = unique(purrr::map_chr(x, "concept_set")),
+        lookback = x[[1]]$lookback,
+        require_age = x[[1]]$require_age
+      )
+    }) |>
+    unname()
+  # the rest
+  components <- c(
+    componentsConcepts,
+    componentsConceptsRequirements,
+    definition |>
+      purrr::keep(\(x) !x$type %in% c("concept_set", "concept_set_with_requirements"))
+  )
 
+  # equivalence between concept_set, group, group_hierarchy, score
+  scoreTable <- definition |>
+    purrr::map(\(def) {
+      if (def$type %in% c("concept_set", "concept_set_with_requirements")) {
+        dplyr::tibble(
+          concept_set = x$concept_set,
+          group = x$group %|% NA_character_,
+          score = x$score
+        )
+      } else {
+        def$values |>
+          purrr::map(\(mg) {
+            dplyr::tibble(
+              concept_set = mg$label,
+              group = mg$group %||% x$group %||% NA_character_,
+              score = mg$score
+            )
+          }) |>
+          dplyr::bind_rows()
+      }
+    }) |>
+    dplyr::bind_rows() |>
+    # add group when NA
+    dplyr::mutate(group = dplyr::coalesce(
+      .data$group,
+      paste0("group_", dplyr::row_number())
+    )) |>
+    # add group_hierarchy
+    dplyr::mutate(group_hierarchy = dplyr::row_number(), .by = "group")
+
+}
 qCategories <- function(categories) {
   q <- categories |>
     purrr::imap_chr(\(win, nm) {
@@ -214,10 +176,19 @@ qCategories <- function(categories) {
     ")"
   )
 }
-windowCondition <- function(window) {
-  if (is.infinite(window[2])) {
-    paste0(window[1], " <= .data[[nameStyle]]")
-  } else {
-    paste0(window[1], " <= .data[[nameStyle]] & .data[[nameStyle]] <= ", window[2])
+getComponentRecords <- function(index, comp, conceptSet) {
+  if (comp$type == "concept") {
+    getConceptRecords(index, comp, conceptSet)
+  } else if (comp$type == "concept_with_requirements") {
+
+  } else if (comp$type == "measurements") {
+
+  } else if (comp$type == "age_group") {
+
+  } else if (comp$type == "polypharmacy") {
+
   }
+}
+getConceptRecords <- function(index, comp, conceptSet) {
+
 }

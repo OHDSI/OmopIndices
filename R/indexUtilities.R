@@ -198,15 +198,7 @@ getCohortComponents <- function(definition) {
 
 getNeededConcepts <- function(definition) {
   definition |>
-    purrr::map(\(x) {
-      if (x$type == "concept") {
-        x$concept_set
-      } else if (x$type == "measurement") {
-        c(x$concept_set, as.character(unlist(purrr::map(x$measurement_groups, "measurement_concept"))))
-      } else {
-        character()
-      }
-    }) |>
+    purrr::map(\(x) c(x$concept_set, x$value_as_concept)) |>
     purrr::flatten_chr() |>
     unique() |>
     sort()
