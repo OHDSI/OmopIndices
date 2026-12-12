@@ -8,7 +8,7 @@ exposed within a specified window}
 addPolypharmacy(
   x,
   indexDate = "cohort_start_date",
-  window = c(0, 0),
+  lookbackDays = 0,
   overlap = TRUE,
   group = "ingredient drug_era",
   categories = NULL,
@@ -23,7 +23,8 @@ addPolypharmacy(
 \item{indexDate}{A character string naming the \code{Date} column in \code{x} that
 defines the index date.}
 
-\item{window}{A numeric vector of length two, \code{c(min, max)}, defining the window for \code{polypharmacy} in days relative to \code{indexDate}. Use \code{-Inf} or \code{Inf} for an unbounded lower or upper limit.}
+\item{lookbackDays}{Nonnegative number of days to look back from \code{indexDate},
+including both endpoints. The default, \code{0}, uses the index date.}
 
 \item{overlap}{Logical; if \code{TRUE}, count drug records that overlap in time.
 If \code{FALSE}, count drug records that occur within the window without
@@ -78,7 +79,7 @@ cdm$cohort <- conceptCohort(
 )
 
 cdm$cohort |>
-  addPolypharmacy(window = c(-30, 0)) |>
+  addPolypharmacy(lookbackDays = 30) |>
   select(subject_id, cohort_start_date, polypharmacy) |>
   glimpse()
 }

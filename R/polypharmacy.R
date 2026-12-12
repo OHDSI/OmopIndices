@@ -4,7 +4,8 @@
 #'
 #' @inheritParams xDoc
 #' @inheritParams indexDateDoc
-#' @param window `r documentationWindow("polypharmacy")`
+#' @param lookbackDays Nonnegative number of days to look back from `indexDate`,
+#' including both endpoints. The default, `0`, uses the index date.
 #' @param overlap Logical; if `TRUE`, count drug records that overlap in time.
 #' If `FALSE`, count drug records that occur within the window without
 #' requiring them to overlap one another.
@@ -44,7 +45,7 @@
 #' )
 #'
 #' cdm$cohort |>
-#'   addPolypharmacy(window = c(-30, 0)) |>
+#'   addPolypharmacy(lookbackDays = 30) |>
 #'   select(subject_id, cohort_start_date, polypharmacy) |>
 #'   glimpse()
 #' }

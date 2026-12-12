@@ -5,7 +5,6 @@
 #'
 #' @inheritParams xDoc
 #' @inheritParams indexDateDoc
-#' @inheritParams windowDoc
 #' @param ageAdjusted Logical; whether to include age adjustment in the
 #' Charlson Comorbidity Index.
 #' @param conceptSet `r documentationConceptSet(getNeededConcepts(indexDefinitions$charlson))`
@@ -72,7 +71,6 @@ addCharlsonIndex <- function(x,
                              indexDate = "cohort_start_date",
                              ageAdjusted = TRUE,
                              conceptSet = getIndexCodelist("charlson"),
-                             window = NULL,
                              nameStyle = "charlson",
                              categories = NULL,
                              name = tableName(x)) {
@@ -82,7 +80,6 @@ addCharlsonIndex <- function(x,
     x = x,
     definition = indexDefinitions[[key]],
     indexDate = indexDate,
-    window = window,
     conceptSet = conceptSet,
     categories = categories,
     nameStyle = nameStyle,

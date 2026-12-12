@@ -57,7 +57,6 @@ addIndex <- function(x,
     dplyr::compute(name = nm2)
 
   # calculate score per person
-  q <- getScore(definition)
   qc <- "dplyr::coalesce(.data[[nameStyle]], 0)" |>
     rlang::set_names(nameStyle) |>
     rlang::parse_exprs()
@@ -175,6 +174,7 @@ getScoreTable <- function(definition) {
     # add group_hierarchy
     dplyr::mutate(group_hierarchy = dplyr::row_number(), .by = "group")
 }
+# query to calculate categories
 qCategories <- function(categories) {
   q <- categories |>
     purrr::imap_chr(\(win, nm) {
@@ -188,12 +188,13 @@ qCategories <- function(categories) {
     ")"
   )
 }
+# get the records for each of the index components
 getComponentRecords <- function(index, comp, conceptSet, scoreTable) {
   if (comp$type == "concept") {
     getConceptRecords(index, comp, conceptSet, scoreTable)
   } else if (comp$type == "concept_with_requirements") {
 
-  } else if (comp$type == "measurements") {
+  } else if (comp$type == "measurement") {
 
   } else if (comp$type == "age_group") {
     getAgeGroupRecords(index, comp, scoreTable)

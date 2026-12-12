@@ -1,4 +1,15 @@
 
+# OmopIndices dev
+
+* Remove the `window` override from index add functions.
+* `addPolypharmacy()` and `addBMI` uses now `lookbackDays` instead of `window`.
+* Complete internal refactor to include the index definition functionality.
+* Add support for Electronic Failty Index 2 (eFI2).
+* Add `hospitalFrailtyCohort`.
+* Add `polypharmacyCohort`.
+* Add `bmiCohort`
+* Eliminate deprecated `addPolypharmacyCount()`.
+
 # OmopIndices 0.3.0
 
 * Join common intersections in simple components by @catalamarti in #71

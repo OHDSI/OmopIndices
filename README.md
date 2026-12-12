@@ -65,9 +65,9 @@ contain `person_id` or `subject_id` and, for index-based measures, a
 | Socioeconomic status | `addSocioEconomicStatus()`, `addTownsend()`, `addIndexOfMultipleDeprivation()` | Townsend or IMD value |
 
 The index functions use OMOP concepts from the supplied `conceptSet` to
-find records in the requested window. By default, the package uses
-internal concept sets that can be inspected using `getIndexCodelist()`.
-A concept set can also be supplied as a `codelist`,
+find records within the lookback periods defined for each index. By default,
+the package uses internal concept sets that can be inspected using
+`getIndexCodelist()`. A concept set can also be supplied as a `codelist`,
 `codelist_with_details`, or `concept_set_expression` object.
 
 ## Examples
@@ -76,9 +76,9 @@ The examples below use the *GiBleed* database bundled with the
 [omock](https://ohdsi.github.io/omock/) package. Each group starts from
 the same mock cohort, and the examples can be adapted to any compatible
 OMOP CDM table. For index-based measures, the default index date is
-`cohort_start_date`; use `indexDate` to select another `Date` column.
-Windows are expressed in days relative to the index date, so
-`c(-365, 0)` means the year before and including the index date.
+`cohort_start_date`; use `indexDate` to select another `Date` column. For BMI
+and polypharmacy, `lookbackDays` sets the number of days before and including
+the index date.
 
 ``` r
 library(omock)
@@ -164,7 +164,7 @@ days.
 ``` r
 clinical <- cdm$cohort |>
   addBMI(lookbackDays = 365) |>
-  addPolypharmacy(window = c(-30, 0))
+  addPolypharmacy(lookbackDays = 30)
 
 clinical |>
   select(subject_id, cohort_start_date, bmi, polypharmacy) |>
@@ -238,8 +238,8 @@ socioeconomic |>
 ```
 
 The default codelists and output names are suitable for exploratory use,
-but for a reproducible analysis you should specify the concept set, date
-window, selection order, and output name required by the study protocol.
+but for a reproducible analysis you should check the concept set, lookback
+period, selection order, and output name against the study protocol.
 
 ## Function reference
 
