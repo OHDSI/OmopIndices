@@ -66,6 +66,8 @@ getConceptRecords <- function(index,
     conceptSet <- conceptSet |>
       dplyr::inner_join(scoreTable, by = "concept_set")
   }
+  conceptSet <- conceptSet |>
+    dplyr::select(!"concept_set")
   nm <- omopgenerics::uniqueTableName()
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm, table = conceptSet)
 
@@ -139,7 +141,7 @@ getConceptRecords <- function(index,
         }
         res |>
           dplyr::select(dplyr::any_of(c(
-            "person_id", "index_date", "concept_set", "group_name", "group_hierarchy", "score",
+            "person_id", "index_date", "group_name", "group_hierarchy", "score",
             if (eventDate || measurement) c("event_date" = date),
             if (measurement) "value_as_concept_id",
             if (measurement) "value_as_number"
@@ -182,6 +184,8 @@ getConceptEpisodes <- function(subset,
     conceptSet <- conceptSet |>
       dplyr::inner_join(scoreTable, by = "concept_set")
   }
+  conceptSet <- conceptSet |>
+    dplyr::select(!"concept_set")
   nm <- omopgenerics::uniqueTableName()
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm, table = conceptSet)
 
@@ -250,8 +254,8 @@ getConceptEpisodes <- function(subset,
         }
         res |>
           dplyr::select(dplyr::any_of(c(
-            "person_id", "concept_set", "group_name",
-            "group_hierarchy", "score", "start_date" = date, "end_date",
+            "person_id", "group_name", "group_hierarchy", "score",
+            "start_date" = date, "end_date",
             if (measurement) "value_as_concept_id",
             if (measurement) "value_as_number"
           )))
@@ -384,6 +388,7 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
   x <- x |>
     dplyr::inner_join(cdm[[nm2]], by = "concept_set") |>
+    dplyr::select(!"concept_set") |>
     dplyr::compute(name = tmpName)
 
   omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
@@ -466,6 +471,7 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
   x <- x |>
     dplyr::inner_join(cdm[[nm2]], by = "concept_set") |>
+    dplyr::select(!"concept_set") |>
     dplyr::compute(name = tmpName)
 
   omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
@@ -502,7 +508,7 @@ getAgeGroupRecords <- function(index, comp, scoreTable) {
     dplyr::rename("concept_set" = "age_group") |>
     dplyr::inner_join(cdm[[nm]], by = "concept_set") |>
     dplyr::select(
-      "person_id", "index_date", "concept_set", "group_name", "group_hierarchy", "score"
+      "person_id", "index_date", "group_name", "group_hierarchy", "score"
     ) |>
     dplyr::compute(name = tmpName)
 
@@ -698,21 +704,231 @@ getPolypharmacyRecords <- function(index, comp, scoreTable) {
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
   x <- x |>
     dplyr::inner_join(cdm[[nm]], by = "concept_set") |>
+    dplyr::select(!"concept_set") |>
     dplyr::compute(name = tmpName)
 
   omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
 
   return(x)
 }
+getPolypharmacyEpisodes <- function(index, comp, scoreTable) {
+
+}
+polypharmacyEpisodes <- function(cdm, comp, subset, pref) {
+  # parameters
+  group <- comp$group
+  categories <- comp$categories
+  overlap <- comp$overlap
+  window <- comp$window
+  windowStart <- as.integer(window[1])
+  windowEnd <- as.integer(window[2])
+
+  table <- if (identical(group, "ingredient drug_era")) "drug_era" else "drug_exposure"
+  join <- validateGroup(group, cdm)
+
+  # check table is empty
+  if (omopgenerics::isTableEmpty(cdm[[table]])) {
+    cli::cli_warn(c("!" = "{.pkg {table}} table is empty."))
+    return(NULL)
+  }
+
+  # subset to people of interest
+  records <- cdm[[table]] |>
+    dplyr::inner_join(subset, by = "person_id")
+
+  # join by groups
+  if (!is.character(join)) {
+    records <- records |>
+      dplyr::inner_join(join, by = "drug_concept_id")
+  }
+
+  records <- records |>
+    dplyr::select(
+      "person_id",
+      "episode_start" = omopgenerics::omopColumns(table = table, field = "start_date"),
+      "episode_end" = omopgenerics::omopColumns(table = table, field = "end_date"),
+      "group" = ifelse(is.character(join), "drug_concept_id", "group")
+    )
+
+  # collapse by group
+  nm1 <- omopgenerics::uniqueTableName()
+  records <- records |>
+    OmopConstructor::collapseRecords(
+      startDate = "episode_start",
+      endDate = "episode_end",
+      by = c("person_id", "group"),
+      name = nm1
+    )
+
+  concurrentName <- NULL
+  if (!overlap) {
+    # count distinct groups that intersect with window
+    if (windowEnd != 0L) {
+      records <- records |>
+        dplyr::mutate(
+          episode_start = as.Date(clock::add_days(.data$episode_start, !!(-windowEnd)))
+        )
+    }
+    if (windowStart != 0L) {
+      records <- records |>
+        dplyr::mutate(
+          episode_end = as.Date(clock::add_days(.data$episode_end, !!(-windowStart)))
+        )
+    }
+    if (windowStart != 0L || windowEnd != 0L) {
+      expandedName <- omopgenerics::uniqueTableName()
+      records <- records |>
+        OmopConstructor::collapseRecords(
+          startDate = "episode_start",
+          endDate = "episode_end",
+          by = c("person_id", "group"),
+          name = expandedName
+        )
+      omopgenerics::dropSourceTable(cdm = cdm, name = nm1)
+      nm1 <- expandedName
+    }
+    records <- polypharmacyCountIntervals(records)
+  } else {
+    concurrentName <- omopgenerics::uniqueTableName()
+    concurrent <- polypharmacyCountIntervals(records)
+    if (windowEnd != 0L) {
+      concurrent <- concurrent |>
+        dplyr::mutate(
+          episode_start = as.Date(clock::add_days(.data$episode_start, !!(-windowEnd)))
+        )
+    }
+    if (windowStart != 0L) {
+      concurrent <- concurrent |>
+        dplyr::mutate(
+          episode_end = as.Date(clock::add_days(.data$episode_end, !!(-windowStart)))
+        )
+    }
+    concurrent <- concurrent |>
+      dplyr::compute(name = concurrentName)
+
+    boundaries <- concurrent |>
+      dplyr::select("person_id", "event_date" = "episode_start") |>
+      dplyr::union_all(
+        concurrent |>
+          dplyr::mutate(event_date = as.Date(clock::add_days(.data$episode_end, 1L))) |>
+          dplyr::select("person_id", "event_date")
+      ) |>
+      dplyr::distinct()
+
+    records <- boundaries |>
+      dplyr::left_join(
+        concurrent,
+        by = dplyr::join_by(
+          "person_id",
+          x$event_date >= y$episode_start,
+          x$event_date <= y$episode_end
+        )
+      ) |>
+      dplyr::group_by(.data$person_id, .data$event_date) |>
+      dplyr::summarise(
+        num_counts = max(dplyr::coalesce(.data$num_counts, 0L), na.rm = TRUE),
+        .groups = "drop"
+      ) |>
+      dplyr::group_by(.data$person_id) |>
+      dplyr::arrange(.data$event_date) |>
+      dplyr::mutate(
+        episode_start = .data$event_date,
+        episode_end = as.Date(clock::add_days(dplyr::lead(.data$event_date), -1L))
+      ) |>
+      dplyr::filter(
+        !is.na(.data$episode_end),
+        .data$episode_start <= .data$episode_end,
+        .data$num_counts > 0L
+      ) |>
+      dplyr::ungroup()
+  }
+
+  # calculate categories from the count at each index date
+  nameStyle <- "num_counts"
+  q <- qCategories(categories) |>
+    rlang::set_names("cohort_name") |>
+    rlang::parse_exprs()
+  records <- records |>
+    dplyr::mutate(!!!q)
+
+  records <- records |>
+    # Rolling windows can extend beyond observation; retain only observed days.
+    dplyr::inner_join(
+      cdm$observation_period |>
+        dplyr::select("person_id", "observation_period_start_date", "observation_period_end_date"),
+      by = dplyr::join_by(
+        "person_id",
+        x$episode_start <= y$observation_period_end_date,
+        x$episode_end >= y$observation_period_start_date
+      )
+    ) |>
+    dplyr::mutate(
+      episode_start = dplyr::if_else(
+        .data$episode_start < .data$observation_period_start_date,
+        .data$observation_period_start_date, .data$episode_start
+      ),
+      episode_end = dplyr::if_else(
+        .data$episode_end > .data$observation_period_end_date,
+        .data$observation_period_end_date, .data$episode_end
+      )
+    ) |>
+    dplyr::select("person_id", "episode_start", "episode_end", "cohort_name")
+
+  nm2 <- omopgenerics::uniqueTableName()
+  records <- records |>
+    dplyr::compute(name = nm2)
+  if (!is.null(concurrentName)) {
+    omopgenerics::dropSourceTable(cdm = cdm, name = concurrentName)
+  }
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm1)
+
+  # collapse by categories
+  records <- records |>
+    OmopConstructor::collapseRecords(
+      startDate = "episode_start",
+      endDate = "episode_end",
+      by = c("person_id", "cohort_name"),
+      gap = 1L,
+      name = omopgenerics::uniqueTableName(prefix = pref)
+    )
+
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm2)
+
+  return(records)
+}
+polypharmacyCountIntervals <- function(records) {
+  records |>
+    dplyr::select("person_id", "event_date" = "episode_start") |>
+    dplyr::mutate(delta = 1L) |>
+    dplyr::union_all(
+      records |>
+        dplyr::mutate(event_date = as.Date(clock::add_days(.data$episode_end, 1L))) |>
+        dplyr::select("person_id", "event_date") |>
+        dplyr::mutate(delta = -1L)
+    ) |>
+    dplyr::group_by(.data$person_id, .data$event_date) |>
+    dplyr::summarise(delta = sum(.data$delta, na.rm = TRUE), .groups = "drop") |>
+    dplyr::group_by(.data$person_id) |>
+    dplyr::arrange(.data$event_date) |>
+    dplyr::mutate(
+      num_counts = cumsum(.data$delta),
+      episode_start = .data$event_date,
+      episode_end = as.Date(clock::add_days(dplyr::lead(.data$event_date), -1L))
+    ) |>
+    dplyr::filter(
+      !is.na(.data$episode_end),
+      .data$episode_start <= .data$episode_end,
+      .data$num_counts > 0L
+    ) |>
+    dplyr::select("person_id", "episode_start", "episode_end", "num_counts") |>
+    dplyr::ungroup()
+}
 # emptyRecords ----
 emptyRecords <- function(cdm, eventDate = FALSE, measurement = FALSE) {
   x <- cdm$person |>
     dplyr::select("person_id") |>
     dplyr::filter(.data$person_id < 0 & .data$person_id > 0) |>
-    dplyr::mutate(
-      index_date = as.Date(NA_character_),
-      concept_set = NA_character_
-    )
+    dplyr::mutate(index_date = as.Date(NA_character_))
   if (eventDate) {
     x <- x |>
       dplyr::mutate(event_date = as.Date(NA_character_))
@@ -739,7 +955,6 @@ emptyEpisodes <- function(cdm, measurement = FALSE) {
     dplyr::filter(.data$person_id < 0 & .data$person_id > 0) |>
     dplyr::mutate(
       index_date = as.Date(NA_character_),
-      concept_set = NA_character_,
       start_date = as.Date(NA_character_),
       end_date = as.Date(NA_character_)
     )
