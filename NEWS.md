@@ -4,7 +4,7 @@
 * Remove the `window` override from index add functions.
 * `addPolypharmacy()` and `addBMI` uses now `lookbackDays` instead of `window`.
 * Complete internal refactor to include the index definition functionality.
-* Add support for Electronic Failty Index 2 (eFI2).
+* Add support for Electronic Frailty Index 2 (eFI2).
 * Add `hospitalFrailtyCohort`.
 * Add `polypharmacyCohort`.
 * Add `bmiCohort`
