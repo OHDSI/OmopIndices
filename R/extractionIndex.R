@@ -15,7 +15,7 @@ addDbIndex <- function(table, column, type) {
     }
 
     tbl <- paste0(schema, ".", prefix, name)
-    cols <- paste0(cols, collapse = ",")
+    cols <- paste0(column, collapse = ",")
 
     if (type == "index") {
       query <- paste0("CREATE INDEX ON ", tbl, " (", cols, ");")
@@ -29,7 +29,7 @@ addDbIndex <- function(table, column, type) {
     query <- paste0("ANALYZE ", tbl)
     suppressMessages(DBI::dbExecute(con, query))
   }
-  return(invisible(NULL))
+  return(table)
 }
 domainsData <- dplyr::tribble(
   ~"domain_id",    ~"table",               ~"concept",                ~"source",                         ~"start",                     ~"end",
@@ -62,17 +62,19 @@ getConceptRecords <- function(index, comp, conceptSet, scoreTable) {
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm, table = conceptSet)
 
   # get domains
-  cdm[[nm]] <- cdm[[nm]] |>
-    dplyr::inner_join(
+  nm2 <- omopgenerics::uniqueTableName()
+  cdm[[nm2]] <- cdm[[nm]] |>
+    dplyr::left_join(
       cdm$concept |>
         dplyr::select("concept_id", "domain_id"),
       by = "concept_id"
     ) |>
-    dplyr::compute(name = nm) |>
-    addDbIndex("concept_id", "primary")
+    dplyr::compute(name = nm2) |>
+    addDbIndex("concept_id", "index")
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm)
 
   # concepts with not supported domain
-  notSupported <- cdm[[nm]] |>
+  notSupported <- cdm[[nm2]] |>
     dplyr::filter(
       is.na(.data$domain_id) |
         !tolower(.data$domain_id) %in% !!domainsData$domain_id
@@ -83,7 +85,7 @@ getConceptRecords <- function(index, comp, conceptSet, scoreTable) {
   }
 
   # get domains
-  domains <- cdm[[nm]] |>
+  domains <- cdm[[nm2]] |>
     dplyr::distinct(.data$domain_id) |>
     dplyr::pull() |>
     tolower() |>
@@ -99,8 +101,8 @@ getConceptRecords <- function(index, comp, conceptSet, scoreTable) {
         date <- domainsData$start[domainsData$domain_id == dom]
         res <- cdm[[table]] |>
           dplyr::inner_join(
-            cdm[[nm]],
-            by = c("concept_id" = !!concept)
+            cdm[[nm2]],
+            by = rlang::set_names("concept_id", concept)
           ) |>
           dplyr::inner_join(index, by = "person_id")
         if (is.infinite(lookbackDays)) {
@@ -111,21 +113,23 @@ getConceptRecords <- function(index, comp, conceptSet, scoreTable) {
             dplyr::filter(
               .data[[date]] <= .data$index_date &
                 clock::date_count_between(
-                  start = .data$date,
+                  start = .data[[date]],
                   end = .data$index_date,
-                  precision = "days"
+                  precision = "day"
                 ) <= !!lookbackDays
             )
         }
         res |>
           dplyr::select(
-            "person_id", "concept_set", "group_id", "group_hierarchy", "score"
+            "person_id", "index_date", "concept_set", "group_name", "group_hierarchy", "score"
           )
       }) |>
       purrr::reduce(dplyr::union_all)
   }
-  x |>
+  x <- x |>
     dplyr::compute(name = tmpName)
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm2)
+  return(x)
 }
 # concepts with requirements ----
 # measurements ----
@@ -135,7 +139,7 @@ getAgeGroupRecords <- function(index, comp, scoreTable) {
 
   # construct ageGroup list
   ageGroup <- purrr::map(comp$values, "age_range")
-  names(ageGroup) <- purrr::map(comp$values, "label")
+  names(ageGroup) <- purrr::map_chr(comp$values, "label")
 
   # prepare score table
   nm <- omopgenerics::uniqueTableName()
@@ -158,6 +162,9 @@ getAgeGroupRecords <- function(index, comp, scoreTable) {
     ) |>
     dplyr::rename("concept_set" = "age_group") |>
     dplyr::inner_join(cdm[[nm]], by = "concept_set") |>
+    dplyr::select(
+      "person_id", "index_date", "concept_set", "group_name", "group_hierarchy", "score"
+    ) |>
     dplyr::compute(name = tmpName)
 
   omopgenerics::dropSourceTable(cdm = cdm, name = nm)
@@ -282,8 +289,9 @@ emptyRecords <- function(cdm) {
     dplyr::select("person_id") |>
     dplyr::filter(.data$person_id < 0 & .data$person_id > 0) |>
     dplyr::mutate(
+      index_date = as.Date(NA_character_),
       concept_set = NA_character_,
-      group_id = 0L,
+      group_name = NA_character_,
       group_hierarchy = 0L,
       score = 0
     )

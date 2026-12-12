@@ -30,9 +30,10 @@ Charlson Comorbidity Index.}
 \item{nameStyle}{A character string specifying the name of the new column.}
 
 \item{categories}{A named list of numeric vectors, each containing the lower
-and upper bounds of a score interval. An additional column with the suffix
-\verb{_categories} is added. Intervals are
-evaluated in the order supplied, and missing scores are labelled \code{missing}.}
+and upper bounds of a score interval. Both bounds are included. An additional
+column with the suffix \verb{_categories} is added. Intervals are evaluated in
+the order supplied, and the first matching interval is used. Missing scores
+are labelled \code{missing}.}
 
 \item{name}{A character string specifying the name of the output table. If
 \code{NULL}, a temporary table is created.}

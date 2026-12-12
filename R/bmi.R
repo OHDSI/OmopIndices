@@ -7,7 +7,8 @@
 #' including both endpoints. The default, `Inf`, uses all prior measurements.
 #' @param conceptSet `r documentationConceptSet("bmi")`
 #' @param categories A named list of numeric vectors, each containing the lower
-#' and upper bounds of a BMI interval. An additional column named by appending
+#' and upper bounds of a BMI interval. Both bounds are included, and the first
+#' matching interval is used. An additional column named by appending
 #' `_categories` to `nameStyle` is added, and missing BMI values are labelled
 #' `missing`.
 #' @inheritParams nameStyleDoc

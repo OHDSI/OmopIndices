@@ -31,6 +31,7 @@ addIndex <- function(x,
   nm <- omopgenerics::uniqueTableName()
   index <- x |>
     dplyr::select(dplyr::all_of(c("person_id" = id, "index_date" = indexDate))) |>
+    dplyr::filter(!is.na(.data$person_id), !is.na(.data$index_date)) |>
     dplyr::distinct() |>
     dplyr::compute(name = nm) |>
     addDbIndex("person_id", "index")
@@ -40,21 +41,20 @@ addIndex <- function(x,
 
   # instantiate components
   nm2 <- omopgenerics::uniqueTableName()
+  toDrop <- purrr::map_chr(components, "tmp_name")
   components <- components |>
     purrr::map(\(comp) getComponentRecords(index, comp, conceptSet, scoreTable)) |>
     purrr::reduce(dplyr::union_all) |>
     dplyr::compute(name = nm2)
 
   # drop intermediate tables
-  toDrop <- as.character(unlist(purrr::map(components, "tmp_table")))
   cdm <- omopgenerics::dropSourceTable(cdm = cdm, name = toDrop)
 
   # remove duplicates and resolve hierarchy
   components <- components |>
-    dplyr::group_by(.data$person_id, .data$index_date, .data$group_id) |>
+    dplyr::group_by(.data$person_id, .data$index_date, .data$group_name) |>
     dplyr::filter(.data$group_hierarchy == min(.data$group_hierarchy, na.rm = TRUE)) |>
-    dplyr::distinct() |>
-    dplyr::compute(name = nm2)
+    dplyr::distinct()
 
   # calculate score per person
   qc <- "dplyr::coalesce(.data[[nameStyle]], 0)" |>
@@ -71,7 +71,6 @@ addIndex <- function(x,
   index <- index |>
     dplyr::left_join(
       components |>
-        dplyr::mutate(!!!q) |>
         dplyr::group_by(.data$person_id, .data$index_date) |>
         dplyr::summarise(!!nameStyle := sum(.data$score, na.rm = TRUE), .groups = "drop"),
       by = c("person_id", "index_date")
@@ -84,7 +83,7 @@ addIndex <- function(x,
 
   # left join back to original table
   x <- x |>
-    dplyr::inner_join(
+    dplyr::left_join(
       index |>
         dplyr::rename(!!id := "person_id", !!indexDate := "index_date"),
       by = c(id, indexDate)
@@ -107,7 +106,7 @@ getComponents <- function(definition) {
       list(
         type = "concept",
         concept_set = unique(purrr::map_chr(x, "concept_set")),
-        lookback = x[[1]]$lookback
+        lookback_days = x[[1]]$lookback_days
       )
     }) |>
     unname()
@@ -124,7 +123,7 @@ getComponents <- function(definition) {
       list(
         type = "concept_with_requirements",
         concept_set = unique(purrr::map_chr(x, "concept_set")),
-        lookback = x[[1]]$lookback,
+        lookback_days = x[[1]]$lookback_days,
         require_age = x[[1]]$require_age
       )
     }) |>
@@ -139,7 +138,7 @@ getComponents <- function(definition) {
   ) |>
     # add tmp table names
     purrr::map(\(x) {
-      x$tmp_table <- omopgenerics::uniqueTableName()
+      x$tmp_name <- omopgenerics::uniqueTableName()
       return(x)
     })
 }
@@ -149,16 +148,16 @@ getScoreTable <- function(definition) {
     purrr::map(\(def) {
       if (def$type %in% c("concept", "concept_with_requirements")) {
         dplyr::tibble(
-          concept_set = x$concept_set,
-          group = x$group %|% NA_character_,
-          score = x$score
+          concept_set = def$concept_set,
+          group_name = def$group %||% NA_character_,
+          score = def$score
         )
       } else {
         def$values |>
           purrr::map(\(mg) {
             dplyr::tibble(
               concept_set = mg$label,
-              group = mg$group %||% x$group %||% NA_character_,
+              group_name = mg$group %||% def$group %||% NA_character_,
               score = mg$score
             )
           }) |>
@@ -167,18 +166,25 @@ getScoreTable <- function(definition) {
     }) |>
     dplyr::bind_rows() |>
     # add group when NA
-    dplyr::mutate(group = dplyr::coalesce(
-      .data$group,
+    dplyr::mutate(group_name = dplyr::coalesce(
+      .data$group_name,
       paste0("group_", dplyr::row_number())
     )) |>
     # add group_hierarchy
-    dplyr::mutate(group_hierarchy = dplyr::row_number(), .by = "group")
+    dplyr::mutate(group_hierarchy = dplyr::row_number(), .by = "group_name")
 }
 # query to calculate categories
 qCategories <- function(categories) {
   q <- categories |>
     purrr::imap_chr(\(win, nm) {
-      paste0(windowCondition(win), " ~ '", nm, "'")
+      conditions <- c(
+        if (is.finite(win[1])) paste0(".data[[nameStyle]] >= ", win[1]),
+        if (is.finite(win[2])) paste0(".data[[nameStyle]] <= ", win[2])
+      )
+      if (length(conditions) == 0) {
+        conditions <- "TRUE"
+      }
+      paste0(paste(conditions, collapse = " & "), " ~ ", deparse(nm))
     }) |>
     paste0(collapse = ", ")
   paste0(

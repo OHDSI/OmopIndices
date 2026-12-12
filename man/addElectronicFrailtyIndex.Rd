@@ -24,9 +24,10 @@ defines the index date.}
 \item{conceptSet}{A named concept set supplied as a \code{codelist}, \code{codelist_with_details}, \code{concept_set_expression}, or named list of concept IDs. It must contain \code{activity_limitation}, \code{anemia}, \code{arthritis}, \code{atrial_fibrillation}, \code{care_requirement}, \code{cerebrovascular_disease}, \code{chronic_kidney_disease}, \code{diabetes}, \code{dizziness}, \code{dyspnea}, \code{falls}, \code{foot_problem}, \code{fragility_fracture}, \code{hearing_impairment}, \code{heart_failure}, \code{heart_valve_disorder}, \code{housebound}, \code{hypertension}, \code{hypotension_syncope}, \code{ischemic_heart_disease}, \code{memory_cognitive_disorder}, \code{mobility_problems}, \code{osteoporosis}, \code{parkinsonism_tremor}, \code{peptic_ulcer}, \code{peripheral_vascular_disease}, \code{respiratory_disease}, \code{skin_ulcer}, \code{sleep_disturbance}, \code{social_vulnerability}, \code{thyroid_disease}, \code{urinary_incontinence}, \code{urinary_system_disease}, \code{visual_impairment}, \code{weight_loss_anorexia} as concepts. By default, internal codelists are used.}
 
 \item{categories}{A named list of numeric vectors, each containing the lower
-and upper bounds of a score interval. An additional column with the suffix
-\verb{_categories} is added. Intervals are
-evaluated in the order supplied, and missing scores are labelled \code{missing}.}
+and upper bounds of a score interval. Both bounds are included. An additional
+column with the suffix \verb{_categories} is added. Intervals are evaluated in
+the order supplied, and the first matching interval is used. Missing scores
+are labelled \code{missing}.}
 
 \item{nameStyle}{A character string specifying the name of the new column.}
 

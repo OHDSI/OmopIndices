@@ -54,9 +54,10 @@ NULL
 #' Helper for consistent documentation of `categories` argument
 #'
 #' @param categories A named list of numeric vectors, each containing the lower
-#' and upper bounds of a score interval. An additional column with the suffix
-#' `_categories` is added. Intervals are
-#' evaluated in the order supplied, and missing scores are labelled `missing`.
+#' and upper bounds of a score interval. Both bounds are included. An additional
+#' column with the suffix `_categories` is added. Intervals are evaluated in
+#' the order supplied, and the first matching interval is used. Missing scores
+#' are labelled `missing`.
 #'
 #' @name categoriesDoc
 #' @keywords internal
@@ -93,8 +94,8 @@ indexOptions <- function() {
 #'
 #' @param cdm A `cdm_reference` object.
 #' @param categories A named list of numeric vectors, each containing the lower
-#' and upper bounds of a score interval. Upper and lower bounds are both
-#' included. The name will be used to name the resultant cohort.
+#' and upper bounds of a score interval. Both bounds are included, and the first
+#' matching interval is used. The name will be used to name the resultant cohort.
 #' @param name Name of the new cohort table created in the cdm object.
 #' @param subsetCohort A character refering to a cohort table containing
 #' individuals for whom cohorts will be generated. Only individuals in this

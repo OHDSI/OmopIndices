@@ -113,8 +113,8 @@ comorbidity <- cdm$cohort |>
   addElectronicFrailtyIndex() |>
   addHospitalFrailtyRiskScore(
     categories = list(
-      low = c(0, 5),
       intermediate = c(5, 15),
+      low = c(0, 5),
       high = c(15, Inf)
     )
   )
