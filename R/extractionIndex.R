@@ -1,7 +1,49 @@
 
 # extraction utilities ----
-addDbIndex <- function(table, column) {
+addDbIndex <- function(table, column, index = TRUE, key = TRUE) {
+  srcType <- omopgenerics::sourceType(table)
+  if (srcType == "postgresql") {
+    cdm <- omopgenerics::cdmReference(table)
+    con <- attr(cdm, "dbcon")
+    schema <- attr(cdm, "write_schema")
+    name <- omopgenerics::tableName(table)
+    if (length(schema) > 1) {
+      prefix <- schema["prefix"]
+      schema <- schema["schema"]
+    } else {
+      prefix <- NULL
+    }
 
+    ALTER TABLE concept_scores
+    ADD PRIMARY KEY (concept_set);
+
+    existingIndex <- DBI::dbGetQuery(
+      conn = con,
+      paste0("SELECT * FROM pg_indexes WHERE schemaname = '", schema, "' AND tablename = '",
+                                                 paste0(prefix, name), "';"))
+    if (nrow(existingIndex) > 0) {
+      cli::cli_inform("Index already existing so no new index added.")
+      return(invisible(NULL))
+    }
+    else {
+      cli::cli_inform("Adding indexes to table")
+    }
+    cols <- paste0(cols, collapse = ",")
+    if (isFALSE(unique)) {
+      query <- paste0("CREATE INDEX ON ", paste0(schema,
+                                                 ".", prefix, name), " (", cols, ");")
+    }
+    else {
+      query <- paste0("CREATE UNIQUE INDEX ON ", paste0(schema,
+                                                        ".", prefix, name), " (", cols, ");")
+    }
+    suppressMessages(DBI::dbExecute(con, query))
+    cli::cli_inform("Update statistics")
+    query <- paste0("ANALYZE ", paste0(schema, ".", prefix,
+                                       name))
+    suppressMessages(DBI::dbExecute(con, query))
+  }
+  return(invisible(NULL))
 }
 domainsData <- dplyr::tribble(
   ~"domain_id",    ~"table",               ~"concept",                ~"source",                         ~"start",                     ~"end",

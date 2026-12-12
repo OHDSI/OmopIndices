@@ -28,13 +28,13 @@
 # type* = "concept"
 # concept_set* = name of the codelist identifying qualifying events.
 # score* = numeric contribution, e.g. "1L" or "0.15".
-# follow_up* = nonnegative days, or Inf.
+# lookback_days* = nonnegative days, or Inf.
 # group = optional scoring group; the first active component in the group wins.
 # require_age_range = c(5, Inf), optional inclusive age range AT THE EVENT.
 #   For example, a diagnosis recorded before age 5 never becomes eligible just
 #   because the person later turns 5.
 # Each qualifying event contributes once while active; repeated diagnoses do
-# not add points. With follow_up = 730, an event on day d is active through
+# not add points. With lookback_days = 730, an event on day d is active through
 # d + 730 inclusive. With Inf, the component persists without expiry.
 #
 # **age_group**
@@ -53,7 +53,7 @@
 #   TRUE: maximum number of distinct drug groups simultaneously active at any
 #   time; FALSE: number of distinct drug groups with exposure
 #   intersecting the window, even if they were never simultaneous.
-# follow_up* = nonnegative days. This defines the rolling assessment.
+# lookback_days* = nonnegative days. This defines the rolling assessment.
 # drug_group* = grouping for the drug concept, e.g. "ingredient drug_era",
 #   "ingredient drug_exposure", "concept_id", or an ATC level.
 # drug_groups* = scoring bands (omit when score = "value"), each with:
@@ -66,9 +66,9 @@
 # **measurement**
 # type* = "measurement"
 # concept_set* = codelist identifying measurement/observation records, e.g. BMI.
-# follow_up* = nonnegative days, or Inf.
-# Select the latest eligible record in c(-follow_up, 0) relative to the index
-# date, including both endpoints. addBMI exposes follow_up as lookbackDays.
+# lookback_days* = nonnegative days, or Inf.
+# Select the latest eligible record in c(-lookback_days, 0) relative to the index
+# date, including both endpoints. addBMI exposes lookback_days as lookbackDays.
 # in_observation = TRUE (default); restrict records to observation periods.
 # tie = "max" (default) or "min": resolves same-day ties. An explicit list of
 #   band labels can instead define priority for categorical measurements.
@@ -101,109 +101,109 @@ indexDefinitions$charlson <- list(
   list(
     type = "concept",
     concept_set = "myocardial_infarction",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "congestive_heart_failure",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "peripheral_vascular_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "cerebrovascular_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "dementia",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "chronic_pulmonary_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "connective_tissue_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "peptic_ulcer_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "moderate_or_severe_liver_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 3L,
     group = "liver"
   ),
   list(
     type = "concept",
     concept_set = "mild_liver_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L,
     group = "liver"
   ),
   list(
     type = "concept",
     concept_set = "diabetes_with_complication",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 2L,
     group = "diabetes"
   ),
   list(
     type = "concept",
     concept_set = "diabetes_without_complication",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L,
     group = "diabetes"
   ),
   list(
     type = "concept",
     concept_set = "hemiplegia",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 2L
   ),
   list(
     type = "concept",
     concept_set = "severe_chronic_kidney_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 2L
   ),
   list(
     type = "concept",
     concept_set = "metastatic_solid_tumor",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 6L,
     group = "cancer"
   ),
   list(
     type = "concept",
     concept_set = "any_malignancy",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 2L,
     group = "cancer"
   ),
   list(
     type = "concept",
     concept_set = "aids",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 6L
   )
 )
@@ -246,77 +246,77 @@ indexDefinitions$updated_charlson <- list(
   list(
     type = "concept",
     concept_set = "congestive_heart_failure",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 2L
   ),
   list(
     type = "concept",
     concept_set = "dementia",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 2L
   ),
   list(
     type = "concept",
     concept_set = "chronic_pulmonary_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "connective_tissue_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "moderate_or_severe_liver_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 4L,
     group = "liver"
   ),
   list(
     type = "concept",
     concept_set = "mild_liver_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 2L,
     group = "liver"
   ),
   list(
     type = "concept",
     concept_set = "diabetes_with_complication",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "hemiplegia",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 2L
   ),
   list(
     type = "concept",
     concept_set = "severe_chronic_kidney_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 1L
   ),
   list(
     type = "concept",
     concept_set = "metastatic_solid_tumor",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 6L,
     group = "cancer"
   ),
   list(
     type = "concept",
     concept_set = "any_malignancy",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 2L,
     group = "cancer"
   ),
   list(
     type = "concept",
     concept_set = "aids",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 4L
   )
 )
@@ -364,7 +364,7 @@ indexDefinitions$hospital_frailty_risk_score <- hfrsData |>
     list(
       type = "concept",
       concept_set = concept_set,
-      follow_up = 730,
+      lookback_days = 730,
       score = points
     )
   })
@@ -386,7 +386,7 @@ indexDefinitions$electronic_frailty_index <- c(
     list(
       type = "concept",
       concept_set = x,
-      follow_up = Inf,
+      lookback_days = Inf,
       score = 1/36
     )
   }) |>
@@ -394,7 +394,7 @@ indexDefinitions$electronic_frailty_index <- c(
     type = "polypharmacy",
     name_style = "polypharmacy_categories",
     overlap = TRUE,
-    follow_up = 365,
+    lookback_days = 365,
     drug_group = "ingredient drug_era",
     drug_groups = list(
       list(

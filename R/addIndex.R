@@ -94,48 +94,52 @@ addIndex <- function(x,
   return(x)
 }
 
+# get grouped components
 getComponents <- function(definition) {
   # groups of concept_set
   componentsConcepts <- definition |>
-    purrr::keep(\(x) x$type == "concept_set") |>
-    (\(x) split(x, purrr::map_dbl(x, "lookback")))() |>
+    purrr::keep(\(x) x$type == "concept") |>
+    (\(x) split(x, purrr::map_dbl(x, "lookback_days")))() |>
     purrr::map(\(x) {
       list(
-        type = "concept_set",
+        type = "concept",
         concept_set = unique(purrr::map_chr(x, "concept_set")),
         lookback = x[[1]]$lookback
       )
     }) |>
     unname()
+
   # groups of concept_set_with_requirements
   concepts <- definition |>
-    purrr::keep(\(x) x$type == "concept_set_with_requirements")
+    purrr::keep(\(x) x$type == "concept_with_requirements")
   componentsConceptsRequirements <- concepts |>
     split(list(
-      purrr::map_dbl(concepts, "lookback"),
+      purrr::map_dbl(concepts, "lookback_days"),
       purrr::map(concepts, "require_age")
     ), drop = TRUE) |>
     purrr::map(\(x) {
       list(
-        type = "concept_set_with_requirements",
+        type = "concept_with_requirements",
         concept_set = unique(purrr::map_chr(x, "concept_set")),
         lookback = x[[1]]$lookback,
         require_age = x[[1]]$require_age
       )
     }) |>
     unname()
-  # the rest
-  components <- c(
+
+  # join all
+  c(
     componentsConcepts,
     componentsConceptsRequirements,
     definition |>
-      purrr::keep(\(x) !x$type %in% c("concept_set", "concept_set_with_requirements"))
+      purrr::keep(\(x) !x$type %in% c("concept", "concept_with_requirements"))
   )
-
-  # equivalence between concept_set, group, group_hierarchy, score
-  scoreTable <- definition |>
+}
+# equivalence between concept_set, group, group_hierarchy, score
+scoreTable <- function(definition) {
+  definition |>
     purrr::map(\(def) {
-      if (def$type %in% c("concept_set", "concept_set_with_requirements")) {
+      if (def$type %in% c("concept", "concept_with_requirements")) {
         dplyr::tibble(
           concept_set = x$concept_set,
           group = x$group %|% NA_character_,
@@ -161,7 +165,6 @@ getComponents <- function(definition) {
     )) |>
     # add group_hierarchy
     dplyr::mutate(group_hierarchy = dplyr::row_number(), .by = "group")
-
 }
 qCategories <- function(categories) {
   q <- categories |>
