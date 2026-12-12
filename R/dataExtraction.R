@@ -162,7 +162,7 @@ getConceptRecords <- function(index,
   omopgenerics::dropSourceTable(cdm = cdm, name = nm2)
   return(x)
 }
-getConceptEpisodes <- function(index,
+getConceptEpisodes <- function(subset,
                                comp,
                                conceptSet,
                                scoreTable,
@@ -219,7 +219,7 @@ getConceptEpisodes <- function(index,
   }
 
   if (length(domains) == 0) {
-    x <- emptyRecords(cdm = cdm, eventDate = eventDate, measurement = measurement)
+    x <- emptyEpisodes(cdm = cdm, measurement = measurement)
   } else {
     x <- domains |>
       purrr::map(\(dom) {
@@ -231,7 +231,7 @@ getConceptEpisodes <- function(index,
             cdm[[nm2]],
             by = rlang::set_names("concept_id", concept)
           ) |>
-          dplyr::inner_join(index, by = "person_id")
+          dplyr::inner_join(subset, by = "person_id")
         if (measurement) {
           res <- res |>
             dplyr::filter(
@@ -285,15 +285,15 @@ getConceptWithRequirementRecords <- function(index, comp, conceptSet, scoreTable
 
   return(x)
 }
-getConceptWithRequirementEpisodes <- function(index, comp, conceptSet, scoreTable) {
+getConceptWithRequirementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
   # prepare names
-  cdm <- omopgenerics::cdmReference(table = index)
+  cdm <- omopgenerics::cdmReference(table = subset)
   tmpName <- comp$tmp_name
   nm <- omopgenerics::uniqueTableName()
   comp$tmp_name <- nm
 
   # extract records
-  x <- getConceptEpisodes(index, comp, conceptSet, scoreTable)
+  x <- getConceptEpisodes(subset, comp, conceptSet, scoreTable)
 
   # filter age
   ageRange <- comp$require_age
@@ -390,15 +390,15 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
 
   return(x)
 }
-getMeasurementEpisodes <- function(index, comp, conceptSet, scoreTable) {
+getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
   # prepare names
-  cdm <- omopgenerics::cdmReference(table = index)
+  cdm <- omopgenerics::cdmReference(table = subset)
   tmpName <- comp$tmp_name
   nm <- omopgenerics::uniqueTableName()
   comp$tmp_name <- nm
 
   # extract measurements
-  x <- getConceptEpisodes(index, comp, conceptSet, scoreTable = NULL, measurement = TRUE)
+  x <- getConceptEpisodes(subset, comp, conceptSet, scoreTable = NULL, measurement = TRUE)
 
   # filter to values of interest
   q <- comp$values |>
@@ -510,8 +510,8 @@ getAgeGroupRecords <- function(index, comp, scoreTable) {
 
   return(x)
 }
-getAgeGroupEpisodes <- function(index, comp, scoreTable) {
-  cdm <- omopgenerics::cdmReference(table = index)
+getAgeGroupEpisodes <- function(subset, comp, scoreTable) {
+  cdm <- omopgenerics::cdmReference(table = subset)
 
   # parameters
   ageGroup <- comp$ageGroup
@@ -520,7 +520,7 @@ getAgeGroupEpisodes <- function(index, comp, scoreTable) {
   ip <- omopgenerics::tmpPrefix()
 
   # add observation periods
-  index <- index |>
+  subset <- subset |>
     dplyr::inner_join(
       cdm$observation_period |>
         dplyr::select(
@@ -541,7 +541,7 @@ getAgeGroupEpisodes <- function(index, comp, scoreTable) {
     unique() |>
     purrr::keep(\(x) !is.na(x))
   for (bd in birthdays) {
-    subset <- subset |>
+    index <- index |>
       PatientProfiles::addBirthday(
         birthday = bd,
         birthdayName = sprintf("bd_%i", bd),
@@ -717,6 +717,32 @@ emptyRecords <- function(cdm, eventDate = FALSE, measurement = FALSE) {
     x <- x |>
       dplyr::mutate(event_date = as.Date(NA_character_))
   }
+  if (measurement) {
+    x <- x |>
+      dplyr::mutate(
+        value_as_concept_id = NA_integer_,
+        value_as_number = NA_real_
+      )
+  } else {
+    x <- x |>
+      dplyr::mutate(
+        group_name = NA_character_,
+        group_hierarchy = 0L,
+        score = 0
+      )
+  }
+  return(x)
+}
+emptyEpisodes <- function(cdm, measurement = FALSE) {
+  x <- cdm$person |>
+    dplyr::select("person_id") |>
+    dplyr::filter(.data$person_id < 0 & .data$person_id > 0) |>
+    dplyr::mutate(
+      index_date = as.Date(NA_character_),
+      concept_set = NA_character_,
+      start_date = as.Date(NA_character_),
+      end_date = as.Date(NA_character_)
+    )
   if (measurement) {
     x <- x |>
       dplyr::mutate(
