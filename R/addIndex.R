@@ -33,17 +33,20 @@ addIndex <- function(x,
     dplyr::select(dplyr::all_of(c("person_id" = id, "index_date" = indexDate))) |>
     dplyr::distinct() |>
     dplyr::compute(name = nm) |>
-    addDbIndex("person_id")
+    addDbIndex("person_id", "index")
+
+  # get score table
+  scoreTable <- getScoreTable(definition)
 
   # instantiate components
   nm2 <- omopgenerics::uniqueTableName()
   components <- components |>
-    purrr::map(\(comp) getComponentRecords(index, comp, conceptSet)) |>
+    purrr::map(\(comp) getComponentRecords(index, comp, conceptSet, scoreTable)) |>
     purrr::reduce(dplyr::union_all) |>
     dplyr::compute(name = nm2)
 
   # drop intermediate tables
-  toDrop <- as.character(unlist(purrr::map(components, "to_drop")))
+  toDrop <- as.character(unlist(purrr::map(components, "tmp_table")))
   cdm <- omopgenerics::dropSourceTable(cdm = cdm, name = toDrop)
 
   # remove duplicates and resolve hierarchy
@@ -65,6 +68,7 @@ addIndex <- function(x,
       rlang::parse_exprs()
     qc <- c(qc, qcc)
   }
+  nm3 <- omopgenerics::uniqueTableName()
   index <- index |>
     dplyr::left_join(
       components |>
@@ -74,10 +78,10 @@ addIndex <- function(x,
       by = c("person_id", "index_date")
     ) |>
     dplyr::mutate(!!!qc) |>
-    dplyr::compute(name = nm)
+    dplyr::compute(name = nm3)
 
   # drop components table
-  omopgenerics::dropSourceTable(cdm = cdm, name = nm2)
+  omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
 
   # left join back to original table
   x <- x |>
@@ -89,7 +93,7 @@ addIndex <- function(x,
     dplyr::compute(name = name)
 
   # drop index table
-  omopgenerics::dropSourceTable(cdm = cdm, name = nm)
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm3)
 
   return(x)
 }
@@ -133,10 +137,15 @@ getComponents <- function(definition) {
     componentsConceptsRequirements,
     definition |>
       purrr::keep(\(x) !x$type %in% c("concept", "concept_with_requirements"))
-  )
+  ) |>
+    # add tmp table names
+    purrr::map(\(x) {
+      x$tmp_table <- omopgenerics::uniqueTableName()
+      return(x)
+    })
 }
 # equivalence between concept_set, group, group_hierarchy, score
-scoreTable <- function(definition) {
+getScoreTable <- function(definition) {
   definition |>
     purrr::map(\(def) {
       if (def$type %in% c("concept", "concept_with_requirements")) {
@@ -179,19 +188,16 @@ qCategories <- function(categories) {
     ")"
   )
 }
-getComponentRecords <- function(index, comp, conceptSet) {
+getComponentRecords <- function(index, comp, conceptSet, scoreTable) {
   if (comp$type == "concept") {
-    getConceptRecords(index, comp, conceptSet)
+    getConceptRecords(index, comp, conceptSet, scoreTable)
   } else if (comp$type == "concept_with_requirements") {
 
   } else if (comp$type == "measurements") {
 
   } else if (comp$type == "age_group") {
-
+    getAgeGroupRecords(index, comp, scoreTable)
   } else if (comp$type == "polypharmacy") {
-
+    getPolypharmacyRecords(index, comp, scoreTable)
   }
-}
-getConceptRecords <- function(index, comp, conceptSet) {
-
 }

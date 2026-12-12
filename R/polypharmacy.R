@@ -51,7 +51,7 @@
 #'
 addPolypharmacy <- function(x,
                             indexDate = "cohort_start_date",
-                            window = c(0, 0),
+                            lookbackDays = 0,
                             overlap = TRUE,
                             group = "ingredient drug_era",
                             categories = NULL,
@@ -83,7 +83,11 @@ addPolypharmacy <- function(x,
   )
 }
 
-addPolypharmacyInternal <- function(x, indexDate, window, overlap, group,
+addPolypharmacyInternal <- function(x,
+                                    indexDate,
+                                    window,
+                                    overlap,
+                                    group,
                                    categories, nameStyle, name) {
   personId <- omopgenerics::getPersonIdentifier(x)
   cdm <- omopgenerics::cdmReference(table = x)

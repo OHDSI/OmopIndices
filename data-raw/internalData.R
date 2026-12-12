@@ -215,24 +215,24 @@ indexDefinitions$charlson_age_adjusted <- c(
     list(
       type = "age_group",
       name_style = "age_group",
-      age_groups = list(
+      values = list(
         list(
-          label = "50 to 59",
+          label = "age_group_1",
           age_range = c(50, 59),
           score = 1L
         ),
         list(
-          label = "60 to 69",
+          label = "age_group_2",
           age_range = c(60, 69),
           score = 2L
         ),
         list(
-          label = "70 to 79",
+          label = "age_group_3",
           age_range = c(70, 79),
           score = 3L
         ),
         list(
-          label = "80 or over",
+          label = "age_group_4",
           age_range = c(80, Inf),
           score = 4L
         )
@@ -328,24 +328,24 @@ indexDefinitions$updated_charlson_age_adjusted <- c(
     list(
       type = "age_group",
       name_style = "age_group",
-      age_groups = list(
+      values = list(
         list(
-          label = "50 to 59",
+          label = "age_group_1",
           age_range = c(50, 59),
           score = 1L
         ),
         list(
-          label = "60 to 69",
+          label = "age_group_2",
           age_range = c(60, 69),
           score = 2L
         ),
         list(
-          label = "70 to 79",
+          label = "age_group_3",
           age_range = c(70, 79),
           score = 3L
         ),
         list(
-          label = "80 or over",
+          label = "age_group_4",
           age_range = c(80, Inf),
           score = 4L
         )
@@ -392,13 +392,12 @@ indexDefinitions$electronic_frailty_index <- c(
   }) |>
   c(list(list(
     type = "polypharmacy",
-    name_style = "polypharmacy_categories",
-    overlap = TRUE,
+    overlap = FALSE,
     lookback_days = 365,
     drug_group = "ingredient drug_era",
-    drug_groups = list(
+    values = list(
       list(
-        label = "5 or more",
+        label = "more_than_5",
         drug_range = c(5, Inf),
         score = 1/36
       )

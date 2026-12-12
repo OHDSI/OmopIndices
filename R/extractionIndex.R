@@ -1,6 +1,6 @@
 
 # extraction utilities ----
-addDbIndex <- function(table, column, index = TRUE, key = TRUE) {
+addDbIndex <- function(table, column, type) {
   srcType <- omopgenerics::sourceType(table)
   if (srcType == "postgresql") {
     cdm <- omopgenerics::cdmReference(table)
@@ -11,36 +11,22 @@ addDbIndex <- function(table, column, index = TRUE, key = TRUE) {
       prefix <- schema["prefix"]
       schema <- schema["schema"]
     } else {
-      prefix <- NULL
+      prefix <- ""
     }
 
-    ALTER TABLE concept_scores
-    ADD PRIMARY KEY (concept_set);
-
-    existingIndex <- DBI::dbGetQuery(
-      conn = con,
-      paste0("SELECT * FROM pg_indexes WHERE schemaname = '", schema, "' AND tablename = '",
-                                                 paste0(prefix, name), "';"))
-    if (nrow(existingIndex) > 0) {
-      cli::cli_inform("Index already existing so no new index added.")
-      return(invisible(NULL))
-    }
-    else {
-      cli::cli_inform("Adding indexes to table")
-    }
+    tbl <- paste0(schema, ".", prefix, name)
     cols <- paste0(cols, collapse = ",")
-    if (isFALSE(unique)) {
-      query <- paste0("CREATE INDEX ON ", paste0(schema,
-                                                 ".", prefix, name), " (", cols, ");")
-    }
-    else {
-      query <- paste0("CREATE UNIQUE INDEX ON ", paste0(schema,
-                                                        ".", prefix, name), " (", cols, ");")
+
+    if (type == "index") {
+      query <- paste0("CREATE INDEX ON ", tbl, " (", cols, ");")
+    } else if (type == "unique") {
+      query <- paste0("CREATE UNIQUE INDEX ON ", tbl, " (", cols, ");")
+    } else if (type == "primary") {
+      query <- paste0("ALTER TABLE ", tbl, " ADD PRIMARY KEY (", cols, ");")
     }
     suppressMessages(DBI::dbExecute(con, query))
-    cli::cli_inform("Update statistics")
-    query <- paste0("ANALYZE ", paste0(schema, ".", prefix,
-                                       name))
+
+    query <- paste0("ANALYZE ", tbl)
     suppressMessages(DBI::dbExecute(con, query))
   }
   return(invisible(NULL))
@@ -58,9 +44,22 @@ domainsData <- dplyr::tribble(
   "drug_era",      "drug_era",             "drug_concept_id",         NA,                               "drug_era_start_date",        "drug_era_end_date",
   "condition_era", "condition_era",        "condition_concept_id",    NA,                               "condition_era_start_date",   "condition_era_end_date"
 )
-subsetTable <- function(individuals, concepts, values) {
-  # get cdm
-  cdm <- omopgenerics:cdmReference(table = individuals)
+# concepts ----
+getConceptRecords <- function(index, comp, conceptSet, scoreTable) {
+  cdm <- omopgenerics::cdmReference(table = index)
+
+  # parameters
+  tmpName <- comp$tmp_name
+  lookbackDays <- comp$lookback_days
+  concepts <- comp$concept_set
+
+  # insert concepts in the database
+  conceptSet <- conceptSet[concepts] |>
+    dplyr::as_tibble() |>
+    dplyr::rename("concept_set" = "codelist_name") |>
+    dplyr::inner_join(scoreTable, by = "concept_set")
+  nm <- omopgenerics::uniqueTableName()
+  cdm <- omopgenerics::insertTable(cdm = cdm, name = nm, table = conceptSet)
 
   # get domains
   cdm[[nm]] <- cdm[[nm]] |>
@@ -69,13 +68,14 @@ subsetTable <- function(individuals, concepts, values) {
         dplyr::select("concept_id", "domain_id"),
       by = "concept_id"
     ) |>
-    dplyr::compute(name = nm)
+    dplyr::compute(name = nm) |>
+    addDbIndex("concept_id", "primary")
 
   # concepts with not supported domain
   notSupported <- cdm[[nm]] |>
     dplyr::filter(
       is.na(.data$domain_id) |
-        !.data$domain_id %in% !!domainsData$domain_id
+        !tolower(.data$domain_id) %in% !!domainsData$domain_id
     ) |>
     omopgenerics::numberRecords()
   if (notSupported > 0) {
@@ -86,29 +86,205 @@ subsetTable <- function(individuals, concepts, values) {
   domains <- cdm[[nm]] |>
     dplyr::distinct(.data$domain_id) |>
     dplyr::pull() |>
+    tolower() |>
     intersect(domainsData$domain_id)
 
   if (length(domains) == 0) {
-    if (values) {
-      x <- cdm$person |>
-        dplyr::select("person_id") |>
-        dplyr::filter(.data$person_id < 0 & .data$person_id > 0) |>
-        dplyr::mutate(
-          concept_set = NA_character_,
-          group_id = 0L,
-          group_hierarchy = 0L,
-          lookback = 0L,
-          event_date = as.Date(NA_character_),
-        )
-    } else {
-
-    }
+    x <- emptyRecords(cdm = cdm)
   } else {
-
+    x <- domains |>
+      purrr::map(\(dom) {
+        table <- domainsData$table[domainsData$domain_id == dom]
+        concept <- domainsData$concept[domainsData$domain_id == dom]
+        date <- domainsData$start[domainsData$domain_id == dom]
+        res <- cdm[[table]] |>
+          dplyr::inner_join(
+            cdm[[nm]],
+            by = c("concept_id" = !!concept)
+          ) |>
+          dplyr::inner_join(index, by = "person_id")
+        if (is.infinite(lookbackDays)) {
+          res <- res |>
+            dplyr::filter(.data[[date]] <= .data$index_date)
+        } else {
+          res <- res |>
+            dplyr::filter(
+              .data[[date]] <= .data$index_date &
+                clock::date_count_between(
+                  start = .data$date,
+                  end = .data$index_date,
+                  precision = "days"
+                ) <= !!lookbackDays
+            )
+        }
+        res |>
+          dplyr::select(
+            "person_id", "concept_set", "group_id", "group_hierarchy", "score"
+          )
+      }) |>
+      purrr::reduce(dplyr::union_all)
   }
+  x |>
+    dplyr::compute(name = tmpName)
 }
-# concepts ----
 # concepts with requirements ----
 # measurements ----
 # age groups ----
+getAgeGroupRecords <- function(index, comp, scoreTable) {
+  cdm <- omopgenerics::cdmReference(table = index)
+
+  # construct ageGroup list
+  ageGroup <- purrr::map(comp$values, "age_range")
+  names(ageGroup) <- purrr::map(comp$values, "label")
+
+  # case_when for scores (to consider to insert table in the future)
+  nm <- omopgenerics::uniqueTableName()
+  scoreTable <- scoreTable |>
+    dplyr::filter(.data$concept_set %in% !!names(ageGroup))
+  cdm <- omopgenerics::insertTable(cdm = cdm, name = nm, table = scoreTable)
+
+  # name to compute
+  tmpName <- comp$tmp_name
+
+  # add components
+  x <- index |>
+    PatientProfiles::addDemographicsQuery(
+      indexDate = "index_date",
+      age = FALSE,
+      ageGroup = ageGroup,
+      sex = FALSE,
+      priorObservation = FALSE,
+      futureObservation = FALSE
+    ) |>
+    dplyr::rename("concept_set" = "age_group") |>
+    dplyr::inner_join(cdm[[nm]], by = "concept_set") |>
+    dplyr::compute(name = tmpName)
+
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm)
+
+  return(x)
+}
 # polypharmacy ----
+getPolypharmacyRecords <- function(index, comp, scoreTable) {
+  cdm <- omopgenerics::cdmReference(table = index)
+
+  # paramters
+  tmpName <- comp$tmp_name
+  lookbackDays <- comp$lookback_days
+  overlap <- comp$overlap
+  drugGroup <- comp$drug_group
+
+  # subset records
+  table <- ifelse(drugGroup == "ingredient drug_era", "drug_era", "drug_exposure")
+  join <- validateGroup(group, cdm)
+
+  # check table is empty
+  if (omopgenerics::isTableEmpty(cdm[[table]])) {
+    cli::cli_warn(c("!" = "{.pkg {table}} table is empty."))
+    x <- emptyRecords(cdm = cdm) |>
+      dplyr::compute(name = tmpName)
+    return(x)
+  }
+
+  pref <- omopgenerics::tmpPrefix()
+
+  # intersect with table
+  ids <- omopgenerics::uniqueId(n = 3, exclude = colnames(x))
+  sel <- c(
+    "person_id",
+    omopgenerics::omopColumns(table = table, field = "start_date"),
+    omopgenerics::omopColumns(table = table, field = "end_date"),
+    ifelse(is.character(join), "drug_concept_id", "group")
+  ) |>
+    rlang::set_names(nm = c("person_id", ids))
+  nm <- omopgenerics::uniqueTableName(prefix = pref)
+
+  # join by groups
+  records <- cdm[[table]]
+  if (!is.character(join)) {
+    records <- records |>
+      dplyr::inner_join(join, by = "drug_concept_id")
+  }
+
+  # useful records
+  x_counts <- index |>
+    dplyr::inner_join(
+      records |>
+        dplyr::select(dplyr::all_of(sel)),
+      by = "person_id"
+    )
+
+  if (is.infinite(lookbackDays)) {
+    x_counts <- x_counts |>
+      dplyr::filter(.data$start_date <= .data$index_date)
+  } else {
+    x_counts <- x_counts |>
+      dplyr::filter(
+        .data$start_date <= .data$index_date &
+          clock::date_count_between(start = .data$index_date, end = .data[[ids[1]]], precision = "day") <= .env$lookbackDays
+      )
+  }
+
+  # calculate number exposures
+  if (overlap) {
+    q <- "-min(.data$flag, na.rm = TRUE)" |>
+      rlang::set_names(nm = "drug_counts") |>
+      rlang::parse_exprs()
+    x_counts <- x_counts |>
+      dplyr::select(dplyr::all_of(c("person_id", "index_date", "date" = ids[1]))) |>
+      dplyr::mutate(flag = -1L) |>
+      dplyr::union_all(
+        x_counts |>
+          dplyr::select(dplyr::all_of(c("person_id", "index_date", "date" = ids[2]))) |>
+          dplyr::mutate(flag = 1L)
+      ) |>
+      dplyr::group_by(.data$person_id, .data$index_date) |>
+      dplyr::arrange(.data$date, .data$flag) |>
+      dplyr::mutate(flag = cumsum(.data$flag)) |>
+      dplyr::summarise(!!!q) |>
+      dplyr::compute(name = nm)
+  } else {
+    q <- "dplyr::n_distinct(.data$drug)" |>
+      rlang::set_names(nm = "drug_counts") |>
+      rlang::parse_exprs()
+    x_counts <- x_counts |>
+      dplyr::select(dplyr::all_of(c("person_id", "index_date", "drug" = ids[3]))) |>
+      dplyr::group_by(.data$person_id, .data$index_date) |>
+      dplyr::summarise(!!!q) |>
+      dplyr::compute(name = nm)
+  }
+
+  # add intervals
+  values <- purrr::map(comp$values, "drug_range")
+  values <- purrr::map(comp$values, "drug_range")
+
+  # join with scores
+
+  if (!is.null(categories)) {
+    qc <- qCategories(categories) |>
+      rlang::set_names(nameStyle) |>
+      rlang::parse_exprs()
+    x <- x |>
+      dplyr::mutate(!!!qc) |>
+      dplyr::compute(name = name)
+  }
+
+
+
+  omopgenerics::dropSourceTable(cdm = cdm, name = dplyr::starts_with(pref))
+
+  x |>
+    dplyr::compute(name = tmpName)
+}
+# emptyRecords ----
+emptyRecords <- function(cdm) {
+  cdm$person |>
+    dplyr::select("person_id") |>
+    dplyr::filter(.data$person_id < 0 & .data$person_id > 0) |>
+    dplyr::mutate(
+      concept_set = NA_character_,
+      group_id = 0L,
+      group_hierarchy = 0L,
+      score = 0
+    )
+}
