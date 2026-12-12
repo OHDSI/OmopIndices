@@ -50,7 +50,7 @@ getConceptRecords <- function(index,
                               conceptSet,
                               scoreTable,
                               eventDate = FALSE,
-                              values = FALSE) {
+                              measurement = FALSE) {
   cdm <- omopgenerics::cdmReference(table = index)
 
   # parameters
@@ -98,12 +98,12 @@ getConceptRecords <- function(index,
     dplyr::pull() |>
     tolower() |>
     intersect(domainsData$domain_id)
-  if (values) {
+  if (measurement) {
     domains <- intersect(domains, c("measurement", "observation"))
   }
 
   if (length(domains) == 0) {
-    x <- emptyRecords(cdm = cdm, eventDate = eventDate, values = values)
+    x <- emptyRecords(cdm = cdm, eventDate = eventDate, measurement = measurement)
   } else {
     x <- domains |>
       purrr::map(\(dom) {
@@ -130,22 +130,32 @@ getConceptRecords <- function(index,
                 ) <= !!lookbackDays
             )
         }
-        res |>
-          dplyr::select(dplyr::any_of(c(
-              "person_id", "index_date", "concept_set", "group_name", "group_hierarchy", "score",
-              if (eventDate) c("event_date" = date),
-              if (values) "value_as_concept_id",
-              if (values) "value_as_number"
-          )))
-        if (values) {
+        if (measurement) {
           res <- res |>
             dplyr::filter(
               (!is.na(.data$value_as_concept_id) & .data$value_as_concept_id != 0) |
                 !is.na(.data$value_as_number)
             )
         }
+        res |>
+          dplyr::select(dplyr::any_of(c(
+            "person_id", "index_date", "concept_set", "group_name", "group_hierarchy", "score",
+            if (eventDate || measurement) c("event_date" = date),
+            if (measurement) "value_as_concept_id",
+            if (measurement) "value_as_number"
+          )))
       }) |>
       purrr::reduce(dplyr::union_all)
+    if (measurement) {
+      x <- x |>
+        dplyr::group_by(.data$person_id, .data$index_date) |>
+        dplyr::filter(.data$event_date == max(.data$event_date, na.rm = TRUE)) |>
+        dplyr::ungroup()
+      if (!eventDate) {
+        x <- x |>
+          dplyr::select(-"event_date")
+      }
+    }
   }
   x <- x |>
     dplyr::compute(name = tmpName)
@@ -183,7 +193,7 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
   comp$tmp_name <- nm
 
   # extract measurements
-  x <- getConceptRecords(index, comp, conceptSet, scoreTable = NULL, values = TRUE)
+  x <- getConceptRecords(index, comp, conceptSet, scoreTable = NULL, measurement = TRUE)
 
   # filter to values of interest
   q <- comp$values |>
@@ -212,7 +222,7 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
       } else {
         q1 <- NULL
       }
-      if (!is.null(concepts)) {
+      if (!is.null(concept)) {
         q2 <- paste0(".data$value_as_concept_id %in% !!conceptSet[['", concept, "']]")
       } else {
         q2 <- NULL
@@ -227,7 +237,7 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
         if (is.null(q2)) {
           q <- q1
         } else {
-          q <- paste0(q1, " | ", q2)
+          q <- paste0(q1, " & ", q2)
         }
       }
       paste0(q, " ~ '", label, "'")
@@ -250,7 +260,7 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
     dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label"))
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
   x <- x |>
-    dplyr::inner_join(cdm[[nm]], by = "concept_set") |>
+    dplyr::inner_join(cdm[[nm2]], by = "concept_set") |>
     dplyr::compute(name = tmpName)
 
   omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
@@ -408,26 +418,30 @@ getPolypharmacyRecords <- function(index, comp, scoreTable) {
   return(x)
 }
 # emptyRecords ----
-emptyRecords <- function(cdm, eventDate = FALSE, values = FALSE) {
+emptyRecords <- function(cdm, eventDate = FALSE, measurement = FALSE) {
   x <- cdm$person |>
     dplyr::select("person_id") |>
     dplyr::filter(.data$person_id < 0 & .data$person_id > 0) |>
     dplyr::mutate(
       index_date = as.Date(NA_character_),
-      concept_set = NA_character_,
-      group_name = NA_character_,
-      group_hierarchy = 0L,
-      score = 0
+      concept_set = NA_character_
     )
   if (eventDate) {
     x <- x |>
       dplyr::mutate(event_date = as.Date(NA_character_))
   }
-  if (values) {
+  if (measurement) {
     x <- x |>
       dplyr::mutate(
         value_as_concept_id = NA_integer_,
         value_as_number = NA_real_
+      )
+  } else {
+    x <- x |>
+      dplyr::mutate(
+        group_name = NA_character_,
+        group_hierarchy = 0L,
+        score = 0
       )
   }
   return(x)
