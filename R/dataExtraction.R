@@ -162,6 +162,107 @@ getConceptRecords <- function(index,
   omopgenerics::dropSourceTable(cdm = cdm, name = nm2)
   return(x)
 }
+getConceptEpisodes <- function(index,
+                               comp,
+                               conceptSet,
+                               scoreTable,
+                               measurement = FALSE) {
+  cdm <- omopgenerics::cdmReference(table = index)
+
+  # parameters
+  tmpName <- comp$tmp_name
+  lookbackDays <- comp$lookback_days
+  concepts <- comp$concept_set
+
+  # insert concepts in the database
+  conceptSet <- conceptSet[concepts] |>
+    dplyr::as_tibble() |>
+    dplyr::rename("concept_set" = "codelist_name")
+  if (!is.null(scoreTable)) {
+    conceptSet <- conceptSet |>
+      dplyr::inner_join(scoreTable, by = "concept_set")
+  }
+  nm <- omopgenerics::uniqueTableName()
+  cdm <- omopgenerics::insertTable(cdm = cdm, name = nm, table = conceptSet)
+
+  # get domains
+  nm2 <- omopgenerics::uniqueTableName()
+  cdm[[nm2]] <- cdm[[nm]] |>
+    dplyr::left_join(
+      cdm$concept |>
+        dplyr::select("concept_id", "domain_id"),
+      by = "concept_id"
+    ) |>
+    dplyr::compute(name = nm2) |>
+    addDbIndex("concept_id", "index")
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm)
+
+  # concepts with not supported domain
+  notSupported <- cdm[[nm2]] |>
+    dplyr::filter(
+      is.na(.data$domain_id) |
+        !tolower(.data$domain_id) %in% !!domainsData$domain_id
+    ) |>
+    omopgenerics::numberRecords()
+  if (notSupported > 0) {
+    cli::cli_inform(c("!" = "{notSupported} concept{?s} ignored as they are not present in `concept` table or they have unsupported domains."))
+  }
+
+  # get domains
+  domains <- cdm[[nm2]] |>
+    dplyr::distinct(.data$domain_id) |>
+    dplyr::pull() |>
+    tolower() |>
+    intersect(domainsData$domain_id)
+  if (measurement) {
+    domains <- intersect(domains, c("measurement", "observation"))
+  }
+
+  if (length(domains) == 0) {
+    x <- emptyRecords(cdm = cdm, eventDate = eventDate, measurement = measurement)
+  } else {
+    x <- domains |>
+      purrr::map(\(dom) {
+        table <- domainsData$table[domainsData$domain_id == dom]
+        concept <- domainsData$concept[domainsData$domain_id == dom]
+        date <- domainsData$start[domainsData$domain_id == dom]
+        res <- cdm[[table]] |>
+          dplyr::inner_join(
+            cdm[[nm2]],
+            by = rlang::set_names("concept_id", concept)
+          ) |>
+          dplyr::inner_join(index, by = "person_id")
+        if (measurement) {
+          res <- res |>
+            dplyr::filter(
+              (!is.na(.data$value_as_concept_id) & .data$value_as_concept_id != 0) |
+                !is.na(.data$value_as_number)
+            )
+        }
+        if (is.infinite(lookbackDays)) {
+          res <- res |>
+            dplyr::mutate(end_date = as.Date(NA_character_))
+        } else {
+          res <- res |>
+            dplyr::mutate(end_date = as.Date(clock::add_days(
+              .data[[date]], n = !!as.integer(lookbackDays)
+            )))
+        }
+        res |>
+          dplyr::select(dplyr::any_of(c(
+            "person_id", "concept_set", "group_name",
+            "group_hierarchy", "score", "start_date" = date, "end_date",
+            if (measurement) "value_as_concept_id",
+            if (measurement) "value_as_number"
+          )))
+      }) |>
+      purrr::reduce(dplyr::union_all)
+  }
+  x <- x |>
+    dplyr::compute(name = tmpName)
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm2)
+  return(x)
+}
 # concepts with requirements ----
 getConceptWithRequirementRecords <- function(index, comp, conceptSet, scoreTable) {
   # prepare names
@@ -184,6 +285,28 @@ getConceptWithRequirementRecords <- function(index, comp, conceptSet, scoreTable
 
   return(x)
 }
+getConceptWithRequirementEpisodes <- function(index, comp, conceptSet, scoreTable) {
+  # prepare names
+  cdm <- omopgenerics::cdmReference(table = index)
+  tmpName <- comp$tmp_name
+  nm <- omopgenerics::uniqueTableName()
+  comp$tmp_name <- nm
+
+  # extract records
+  x <- getConceptEpisodes(index, comp, conceptSet, scoreTable)
+
+  # filter age
+  ageRange <- comp$require_age
+  x <- x |>
+    PatientProfiles::addAgeQuery(indexDate = "start_date") |>
+    filterWindow("age", ageRange) |>
+    dplyr::select(-"age") |>
+    dplyr::compute(name = tmpName)
+
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm)
+
+  return(x)
+}
 # measurements ----
 getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
   # prepare names
@@ -194,6 +317,88 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
 
   # extract measurements
   x <- getConceptRecords(index, comp, conceptSet, scoreTable = NULL, measurement = TRUE)
+
+  # filter to values of interest
+  q <- comp$values |>
+    purrr::map(\(vals) {
+      range <- vals$value_as_number
+      concept <- vals$value_as_concept_id
+      label <- vals$label
+      if (!is.null(range)) {
+        if (is.infinite(range[1])) {
+          if (is.infinite(range[2])) {
+            q1 <- "TRUE"
+          } else {
+            q1 <- paste0(".data$value_as_number <= ", range[2])
+          }
+        } else {
+          if (is.infinite(range[2])) {
+            q1 <- paste0(range[1], " <= .data$value_as_number")
+          } else {
+            q1 <- paste0(
+              range[1],
+              " <= .data$value_as_number & .data$value_as_number <= ",
+              range[2]
+            )
+          }
+        }
+      } else {
+        q1 <- NULL
+      }
+      if (!is.null(concept)) {
+        q2 <- paste0(".data$value_as_concept_id %in% !!conceptSet[['", concept, "']]")
+      } else {
+        q2 <- NULL
+      }
+      if (is.null(q1)) {
+        if (is.null(q2)) {
+          q <- "FALSE"
+        } else {
+          q <- q2
+        }
+      } else {
+        if (is.null(q2)) {
+          q <- q1
+        } else {
+          q <- paste0(q1, " & ", q2)
+        }
+      }
+      paste0(q, " ~ '", label, "'")
+    }) |>
+    paste0(collapse = ", ")
+  q <- paste0(
+    "dplyr::case_when(",
+    q,
+    ", .default = 'no_matching')"
+  ) |>
+    rlang::parse_exprs() |>
+    rlang::set_names("concept_set")
+  x <- x |>
+    dplyr::mutate(!!!q) |>
+    dplyr::select(!c("value_as_number", "value_as_concept_id"))
+
+  # join with scores
+  nm2 <- omopgenerics::uniqueTableName()
+  scoreTable <- scoreTable |>
+    dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label"))
+  cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
+  x <- x |>
+    dplyr::inner_join(cdm[[nm2]], by = "concept_set") |>
+    dplyr::compute(name = tmpName)
+
+  omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
+
+  return(x)
+}
+getMeasurementEpisodes <- function(index, comp, conceptSet, scoreTable) {
+  # prepare names
+  cdm <- omopgenerics::cdmReference(table = index)
+  tmpName <- comp$tmp_name
+  nm <- omopgenerics::uniqueTableName()
+  comp$tmp_name <- nm
+
+  # extract measurements
+  x <- getConceptEpisodes(index, comp, conceptSet, scoreTable = NULL, measurement = TRUE)
 
   # filter to values of interest
   q <- comp$values |>
@@ -304,6 +509,88 @@ getAgeGroupRecords <- function(index, comp, scoreTable) {
   omopgenerics::dropSourceTable(cdm = cdm, name = nm)
 
   return(x)
+}
+getAgeGroupEpisodes <- function(index, comp, scoreTable) {
+  cdm <- omopgenerics::cdmReference(table = index)
+
+  # parameters
+  ageGroup <- comp$ageGroup
+
+  # internal prefix
+  ip <- omopgenerics::tmpPrefix()
+
+  # add observation periods
+  index <- index |>
+    dplyr::inner_join(
+      cdm$observation_period |>
+        dplyr::select(
+          "person_id",
+          "observation_period_start_date",
+          "observation_period_end_date"
+        ),
+      by = "person_id"
+    ) |>
+    dplyr::compute(name = omopgenerics::uniqueTableName(prefix = ip))
+
+  # get dates of interest
+  ageGroup <- ageGroup |>
+    purrr::map(\(ag) suppressWarnings(as.integer(ag)))
+  birthdays <- ageGroup |>
+    purrr::map(\(ag) {ag + c(0L, 1L)}) |>
+    unlist(use.names = FALSE) |>
+    unique() |>
+    purrr::keep(\(x) !is.na(x))
+  for (bd in birthdays) {
+    subset <- subset |>
+      PatientProfiles::addBirthday(
+        birthday = bd,
+        birthdayName = sprintf("bd_%i", bd),
+        name = omopgenerics::uniqueTableName(prefix = ip)
+      )
+  }
+
+  # filter to contribution of interest
+  ageGroupRecords <- ageGroup |>
+    purrr::imap(\(ag, nm) {
+      if (is.na(ag[1])) {
+        q <- ".data$observation_period_start_date"
+      } else {
+        q <- sprintf(
+          "dplyr::if_else(
+            .data$observation_period_start_date < .data$bd_%i,
+            .data$bd_%i,
+            .data$observation_period_start_date
+          )", ag[1], ag[1]
+        )
+      }
+      if (is.na(ag[2])) {
+        q <- c(q, ".data$observation_period_end_date")
+      } else {
+        q <- c(q, sprintf(
+          "dplyr::if_else(
+            .data$observation_period_end_date > as.Date(clock::add_days(.data$bd_%i, -1L)),
+            as.Date(clock::add_days(.data$bd_%i, -1L)),
+            .data$observation_period_end_date
+          )", ag[2] + 1, ag[2] + 1
+        ))
+      }
+      q <- c(q, paste0('"', nm, '"')) |>
+        rlang::parse_exprs() |>
+        rlang::set_names(c("episode_start", "episode_end", "cohort_name"))
+
+      subset |>
+        dplyr::mutate(!!!q) |>
+        dplyr::filter(.data$episode_start <= .data$episode_end) |>
+        dplyr::select("person_id", "episode_start", "episode_end", "cohort_name") |>
+        dplyr::compute(name = omopgenerics::uniqueTableName(prefix = ip))
+    }) |>
+    purrr::reduce(dplyr::union_all) |>
+    dplyr::compute(name = omopgenerics::uniqueTableName(prefix = pref))
+
+  # drop created tables
+  omopgenerics::dropSourceTable(cdm = cdm, name = dplyr::starts_with(ip))
+
+  return(ageGroupRecords)
 }
 # polypharmacy ----
 getPolypharmacyRecords <- function(index, comp, scoreTable) {
