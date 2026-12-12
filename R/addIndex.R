@@ -117,7 +117,8 @@ getComponents <- function(definition) {
   componentsConceptsRequirements <- concepts |>
     split(list(
       purrr::map_dbl(concepts, "lookback_days"),
-      purrr::map(concepts, "require_age")
+      purrr::map_dbl(concepts, \(x) x$require_age[1]),
+      purrr::map_dbl(concepts, \(x) x$require_age[2])
     ), drop = TRUE) |>
     purrr::map(\(x) {
       list(
@@ -199,7 +200,7 @@ getComponentRecords <- function(index, comp, conceptSet, scoreTable) {
   if (comp$type == "concept") {
     getConceptRecords(index, comp, conceptSet, scoreTable)
   } else if (comp$type == "concept_with_requirements") {
-
+    getConceptWithRequirementRecords(index, comp, conceptSet, scoreTable)
   } else if (comp$type == "measurement") {
 
   } else if (comp$type == "age_group") {

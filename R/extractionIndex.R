@@ -45,7 +45,12 @@ domainsData <- dplyr::tribble(
   "condition_era", "condition_era",        "condition_concept_id",    NA,                               "condition_era_start_date",   "condition_era_end_date"
 )
 # concepts ----
-getConceptRecords <- function(index, comp, conceptSet, scoreTable) {
+getConceptRecords <- function(index,
+                              comp,
+                              conceptSet,
+                              scoreTable,
+                              eventDate = FALSE,
+                              values = FALSE) {
   cdm <- omopgenerics::cdmReference(table = index)
 
   # parameters
@@ -90,9 +95,12 @@ getConceptRecords <- function(index, comp, conceptSet, scoreTable) {
     dplyr::pull() |>
     tolower() |>
     intersect(domainsData$domain_id)
+  if (values) {
+    domains <- intersect(domains, c("measurement", "observation"))
+  }
 
   if (length(domains) == 0) {
-    x <- emptyRecords(cdm = cdm)
+    x <- emptyRecords(cdm = cdm, eventDate = eventDate, values = values)
   } else {
     x <- domains |>
       purrr::map(\(dom) {
@@ -121,7 +129,12 @@ getConceptRecords <- function(index, comp, conceptSet, scoreTable) {
         }
         res |>
           dplyr::select(
-            "person_id", "index_date", "concept_set", "group_name", "group_hierarchy", "score"
+            dplyr::all_of(c(
+              "person_id", "index_date", "concept_set", "group_name", "group_hierarchy", "score",
+              if (eventDate) c("event_date" = date),
+              if (values) "value_as_concept_id",
+              if (values) "value_as_number"
+            ))
           )
       }) |>
       purrr::reduce(dplyr::union_all)
@@ -132,6 +145,27 @@ getConceptRecords <- function(index, comp, conceptSet, scoreTable) {
   return(x)
 }
 # concepts with requirements ----
+getConceptWithRequirementRecords <- function(index, comp, conceptSet, scoreTable) {
+  # prepare names
+  cdm <- omopgenerics::cdmReference(table = index)
+  tmpName <- comp$tmp_name
+  nm <- omopgenerics::uniqueTableName()
+  comp$tmp_name <- nm
+
+  # extract records
+  x <- getConceptRecords(index, comp, conceptSet, scoreTable, eventDate = TRUE)
+  on.exit(omopgenerics::dropSourceTable(cdm = cdm, name = nm), add = TRUE)
+
+  # filter age
+  ageRange <- comp$require_age
+  x <- x |>
+    PatientProfiles::addAgeQuery(indexDate = "event_date") |>
+    filterWindow("age", ageRange) |>
+    dplyr::select(-"event_date", -"age") |>
+    dplyr::compute(name = tmpName)
+
+  return(x)
+}
 # measurements ----
 # age groups ----
 getAgeGroupRecords <- function(index, comp, scoreTable) {
@@ -284,8 +318,8 @@ getPolypharmacyRecords <- function(index, comp, scoreTable) {
   return(x)
 }
 # emptyRecords ----
-emptyRecords <- function(cdm) {
-  cdm$person |>
+emptyRecords <- function(cdm, eventDate = FALSE, values = FALSE) {
+  x <- cdm$person |>
     dplyr::select("person_id") |>
     dplyr::filter(.data$person_id < 0 & .data$person_id > 0) |>
     dplyr::mutate(
@@ -295,4 +329,16 @@ emptyRecords <- function(cdm) {
       group_hierarchy = 0L,
       score = 0
     )
+  if (eventDate) {
+    x <- x |>
+      dplyr::mutate(event_date = as.Date(NA_character_))
+  }
+  if (values) {
+    x <- x |>
+      dplyr::mutate(
+        value_as_concept_id = NA_integer_,
+        value_as_number = NA_real_
+      )
+  }
+  return(x)
 }

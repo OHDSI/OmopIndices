@@ -1,6 +1,6 @@
 # Index definitions ----
 # One definition supplies the components, scoring and temporal rules used by
-# both addIndex() and indexCohort(). The four component types below cover the
+# both addIndex() and indexCohort(). The component types below cover the
 # current indices.
 #
 # An index is defined by a list of components (elements). Each component/element
@@ -30,12 +30,17 @@
 # score* = numeric contribution, e.g. "1L" or "0.15".
 # lookback_days* = nonnegative days, or Inf.
 # group = optional scoring group; the first active component in the group wins.
-# require_age_range = c(5, Inf), optional inclusive age range AT THE EVENT.
-#   For example, a diagnosis recorded before age 5 never becomes eligible just
-#   because the person later turns 5.
 # Each qualifying event contributes once while active; repeated diagnoses do
 # not add points. With lookback_days = 730, an event on day d is active through
 # d + 730 inclusive. With Inf, the component persists without expiry.
+#
+# **concept_with_requirements**
+# type* = "concept_with_requirements"
+# Uses the same fields as a concept component, with an additional requirement:
+# require_age* = c(5, Inf), inclusive age range AT THE EVENT. For example, a
+#   diagnosis recorded before age 5 never becomes eligible just because the
+#   person later turns 5.
+# This component is currently supported by addIndex() only.
 #
 # **age_group**
 # type* = "age_group"
