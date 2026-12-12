@@ -202,7 +202,7 @@ getComponentRecords <- function(index, comp, conceptSet, scoreTable) {
   } else if (comp$type == "concept_with_requirements") {
     getConceptWithRequirementRecords(index, comp, conceptSet, scoreTable)
   } else if (comp$type == "measurement") {
-
+    getMeasurementRecords(index, comp, conceptSet, scoreTable)
   } else if (comp$type == "age_group") {
     getAgeGroupRecords(index, comp, scoreTable)
   } else if (comp$type == "polypharmacy") {

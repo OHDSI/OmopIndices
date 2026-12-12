@@ -61,8 +61,11 @@ getConceptRecords <- function(index,
   # insert concepts in the database
   conceptSet <- conceptSet[concepts] |>
     dplyr::as_tibble() |>
-    dplyr::rename("concept_set" = "codelist_name") |>
-    dplyr::inner_join(scoreTable, by = "concept_set")
+    dplyr::rename("concept_set" = "codelist_name")
+  if (!is.null(scoreTable)) {
+    conceptSet <- conceptSet |>
+      dplyr::inner_join(scoreTable, by = "concept_set")
+  }
   nm <- omopgenerics::uniqueTableName()
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm, table = conceptSet)
 
@@ -128,14 +131,19 @@ getConceptRecords <- function(index,
             )
         }
         res |>
-          dplyr::select(
-            dplyr::all_of(c(
+          dplyr::select(dplyr::any_of(c(
               "person_id", "index_date", "concept_set", "group_name", "group_hierarchy", "score",
               if (eventDate) c("event_date" = date),
               if (values) "value_as_concept_id",
               if (values) "value_as_number"
-            ))
-          )
+          )))
+        if (values) {
+          res <- res |>
+            dplyr::filter(
+              (!is.na(.data$value_as_concept_id) & .data$value_as_concept_id != 0) |
+                !is.na(.data$value_as_number)
+            )
+        }
       }) |>
       purrr::reduce(dplyr::union_all)
   }
@@ -167,6 +175,88 @@ getConceptWithRequirementRecords <- function(index, comp, conceptSet, scoreTable
   return(x)
 }
 # measurements ----
+getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
+  # prepare names
+  cdm <- omopgenerics::cdmReference(table = index)
+  tmpName <- comp$tmp_name
+  nm <- omopgenerics::uniqueTableName()
+  comp$tmp_name <- nm
+
+  # extract measurements
+  x <- getConceptRecords(index, comp, conceptSet, scoreTable = NULL, values = TRUE)
+
+  # filter to values of interest
+  q <- comp$values |>
+    purrr::map(\(vals) {
+      range <- vals$value_as_number
+      concept <- vals$value_as_concept_id
+      label <- vals$label
+      if (!is.null(range)) {
+        if (is.infinite(range[1])) {
+          if (is.infinite(range[2])) {
+            q1 <- "TRUE"
+          } else {
+            q1 <- paste0(".data$value_as_number <= ", range[2])
+          }
+        } else {
+          if (is.infinite(range[2])) {
+            q1 <- paste0(range[1], " <= .data$value_as_number")
+          } else {
+            q1 <- paste0(
+              range[1],
+              " <= .data$value_as_number & .data$value_as_number <= ",
+              range[2]
+            )
+          }
+        }
+      } else {
+        q1 <- NULL
+      }
+      if (!is.null(concepts)) {
+        q2 <- paste0(".data$value_as_concept_id %in% !!conceptSet[['", concept, "']]")
+      } else {
+        q2 <- NULL
+      }
+      if (is.null(q1)) {
+        if (is.null(q2)) {
+          q <- "FALSE"
+        } else {
+          q <- q2
+        }
+      } else {
+        if (is.null(q2)) {
+          q <- q1
+        } else {
+          q <- paste0(q1, " | ", q2)
+        }
+      }
+      paste0(q, " ~ '", label, "'")
+    }) |>
+    paste0(collapse = ", ")
+  q <- paste0(
+    "dplyr::case_when(",
+    q,
+    ", .default = 'no_matching')"
+  ) |>
+    rlang::parse_exprs() |>
+    rlang::set_names("concept_set")
+  x <- x |>
+    dplyr::mutate(!!!q) |>
+    dplyr::select(!c("value_as_number", "value_as_concept_id"))
+
+  # join with scores
+  nm2 <- omopgenerics::uniqueTableName()
+  scoreTable <- scoreTable |>
+    dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label"))
+  cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
+  x <- x |>
+    dplyr::inner_join(cdm[[nm]], by = "concept_set") |>
+    dplyr::compute(name = tmpName)
+
+  omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
+
+  return(x)
+}
 # age groups ----
 getAgeGroupRecords <- function(index, comp, scoreTable) {
   cdm <- omopgenerics::cdmReference(table = index)
