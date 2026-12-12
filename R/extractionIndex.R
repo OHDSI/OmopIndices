@@ -137,7 +137,7 @@ getAgeGroupRecords <- function(index, comp, scoreTable) {
   ageGroup <- purrr::map(comp$values, "age_range")
   names(ageGroup) <- purrr::map(comp$values, "label")
 
-  # case_when for scores (to consider to insert table in the future)
+  # prepare score table
   nm <- omopgenerics::uniqueTableName()
   scoreTable <- scoreTable |>
     dplyr::filter(.data$concept_set %in% !!names(ageGroup))
@@ -207,7 +207,7 @@ getPolypharmacyRecords <- function(index, comp, scoreTable) {
   }
 
   # useful records
-  x_counts <- index |>
+  x <- index |>
     dplyr::inner_join(
       records |>
         dplyr::select(dplyr::all_of(sel)),
@@ -215,10 +215,10 @@ getPolypharmacyRecords <- function(index, comp, scoreTable) {
     )
 
   if (is.infinite(lookbackDays)) {
-    x_counts <- x_counts |>
+    x <- x |>
       dplyr::filter(.data$start_date <= .data$index_date)
   } else {
-    x_counts <- x_counts |>
+    x <- x |>
       dplyr::filter(
         .data$start_date <= .data$index_date &
           clock::date_count_between(start = .data$index_date, end = .data[[ids[1]]], precision = "day") <= .env$lookbackDays
@@ -228,13 +228,13 @@ getPolypharmacyRecords <- function(index, comp, scoreTable) {
   # calculate number exposures
   if (overlap) {
     q <- "-min(.data$flag, na.rm = TRUE)" |>
-      rlang::set_names(nm = "drug_counts") |>
+      rlang::set_names(nm = "concept_set") |>
       rlang::parse_exprs()
-    x_counts <- x_counts |>
+    x <- x |>
       dplyr::select(dplyr::all_of(c("person_id", "index_date", "date" = ids[1]))) |>
       dplyr::mutate(flag = -1L) |>
       dplyr::union_all(
-        x_counts |>
+        x |>
           dplyr::select(dplyr::all_of(c("person_id", "index_date", "date" = ids[2]))) |>
           dplyr::mutate(flag = 1L)
       ) |>
@@ -245,9 +245,9 @@ getPolypharmacyRecords <- function(index, comp, scoreTable) {
       dplyr::compute(name = nm)
   } else {
     q <- "dplyr::n_distinct(.data$drug)" |>
-      rlang::set_names(nm = "drug_counts") |>
+      rlang::set_names(nm = "concept_set") |>
       rlang::parse_exprs()
-    x_counts <- x_counts |>
+    x <- x |>
       dplyr::select(dplyr::all_of(c("person_id", "index_date", "drug" = ids[3]))) |>
       dplyr::group_by(.data$person_id, .data$index_date) |>
       dplyr::summarise(!!!q) |>
@@ -255,26 +255,26 @@ getPolypharmacyRecords <- function(index, comp, scoreTable) {
   }
 
   # add intervals
-  values <- purrr::map(comp$values, "drug_range")
-  values <- purrr::map(comp$values, "drug_range")
+  categories <- purrr::map(comp$values, "drug_range")
+  names(categories) <- purrr::map(comp$values, "label")
+  q <- qCategories(categories) |>
+    rlang::parse_exprs() |>
+    rlang::set_names("concept_set")
+  x <- x |>
+    dplyr::mutate(!!!q)
 
   # join with scores
-
-  if (!is.null(categories)) {
-    qc <- qCategories(categories) |>
-      rlang::set_names(nameStyle) |>
-      rlang::parse_exprs()
-    x <- x |>
-      dplyr::mutate(!!!qc) |>
-      dplyr::compute(name = name)
-  }
-
-
-
-  omopgenerics::dropSourceTable(cdm = cdm, name = dplyr::starts_with(pref))
-
-  x |>
+  nm2 <- omopgenerics::uniqueTableName()
+  scoreTable <- scoreTable |>
+    dplyr::filter(.data$concept_set %in% !!names(categories))
+  cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
+  x <- x |>
+    dplyr::inner_join(cdm[[nm]], by = "concept_set") |>
     dplyr::compute(name = tmpName)
+
+  omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
+
+  return(x)
 }
 # emptyRecords ----
 emptyRecords <- function(cdm) {
