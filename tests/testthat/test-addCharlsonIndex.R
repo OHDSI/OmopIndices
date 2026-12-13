@@ -131,6 +131,41 @@ test_that("CCI works", {
 
   expect_no_error(cdm[["cohort"]] <- cdm[["cohort"]] |>
                     addCharlsonIndex(indexDate = "index_date",
+                                     ageAdjusted = FALSE,
+                                     conceptSet = conceptSet,
+                                     inObservation = FALSE,
+                                     nameStyle = "cci_all_records",
+                                     categories = NULL))
+
+  # Records outside the observation period qualify, but the index date must
+  # still be within an observation period.
+  expect_identical(cdm[["cohort"]] |>
+                     dplyr::collect() |>
+                     dplyr::filter(.data$cohort_definition_id %in% c(4L, 5L, 6L)) |>
+                     dplyr::arrange(.data$cohort_definition_id) |>
+                     dplyr::pull("cci_all_records"),
+                   c(NA_real_, 2, 3))
+
+  expect_no_error(cdm[["cohort"]] <- cdm[["cohort"]] |>
+                    addCharlsonIndex(indexDate = "index_date",
+                                     ageAdjusted = FALSE,
+                                     conceptSet = conceptSet,
+                                     inObservation = TRUE,
+                                     nameStyle = "cci_observed_records",
+                                     categories = NULL))
+  expect_identical(cdm[["cohort"]] |>
+                     dplyr::collect() |>
+                     dplyr::pull("cci_observed_records"),
+                   cdm[["cohort"]] |>
+                     dplyr::collect() |>
+                     dplyr::pull("cci"))
+  expect_error(
+    addCharlsonIndex(cdm[["cohort"]], conceptSet = conceptSet, inObservation = NA),
+    "inObservation"
+  )
+
+  expect_no_error(cdm[["cohort"]] <- cdm[["cohort"]] |>
+                    addCharlsonIndex(indexDate = "index_date",
                                      ageAdjusted = TRUE,
                                      conceptSet = conceptSet,
                                      nameStyle = "cci_aa",
@@ -157,7 +192,7 @@ test_that("CCI works", {
   expect_identical(cdm[["cohort"]] |>
                      colnames(),
                      c("cohort_definition_id", "subject_id",  "cohort_start_date", "cohort_end_date", "index_date",
-                     "cci", "cci_aa", "cci_w", "cci_w_categories"))
+                     "cci", "cci_all_records", "cci_observed_records", "cci_aa", "cci_w", "cci_w_categories"))
   expect_identical(cdm[["cohort"]] |>
                      dplyr::collect() |>
                      dplyr::filter(.data$cohort_definition_id == 1L) |>

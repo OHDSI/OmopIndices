@@ -12,6 +12,7 @@
 #' `r documentationConceptSet(getNeededConcepts(indexDefinitions$hospital_frailty_risk_score))`
 #' @inheritParams categoriesDoc
 #' @inheritParams nameStyleDoc
+#' @inheritParams inObservationDoc
 #' @inheritParams nameDoc
 #'
 #' @returns The table `x` with a new column containing the Hospital Frailty Risk
@@ -49,6 +50,7 @@ addHospitalFrailtyRiskScore <- function(x,
                                           "high" = c(15, Inf)
                                         ),
                                         nameStyle = "hfrs",
+                                        inObservation = TRUE,
                                         name = tableName(x)) {
   addIndex(
     x = x,
@@ -57,6 +59,7 @@ addHospitalFrailtyRiskScore <- function(x,
     conceptSet = conceptSet,
     categories = categories,
     nameStyle = nameStyle,
+    inObservation = inObservation,
     name = name
   )
 }

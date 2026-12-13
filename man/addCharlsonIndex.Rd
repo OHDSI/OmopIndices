@@ -14,6 +14,7 @@ addCharlsonIndex(
   conceptSet = getIndexCodelist("charlson"),
   nameStyle = "charlson",
   categories = NULL,
+  inObservation = TRUE,
   name = tableName(x)
 )
 }
@@ -36,6 +37,10 @@ and upper bounds of a score interval. Both bounds are included. An additional
 column with the suffix \verb{_categories} is added. Intervals are evaluated in
 the order supplied, and the first matching interval is used. Missing scores
 are labelled \code{missing}.}
+
+\item{inObservation}{Logical; whether to restrict records to the observation
+period containing the index date. The index is missing when the index date is
+outside observation, regardless of this setting.}
 
 \item{name}{A character string specifying the name of the output table. If
 \code{NULL}, a temporary table is created.}

@@ -23,6 +23,7 @@
 #'   included in the conceptSet will be omitted.
 #' @inheritParams categoriesDoc
 #' @inheritParams nameStyleDoc
+#' @inheritParams inObservationDoc
 #' @inheritParams nameDoc
 #'
 #' @returns The table `x` with a new column containing the maximum number of
@@ -57,6 +58,7 @@ addPolypharmacy <- function(x,
                             group = "ingredient drug_era",
                             categories = NULL,
                             nameStyle = "polypharmacy",
+                            inObservation = TRUE,
                             name = tableName(x)) {
   omopgenerics::assertLogical(overlap, length = 1)
   omopgenerics::assertCharacter(x = nameStyle, length = 1)
@@ -79,6 +81,7 @@ addPolypharmacy <- function(x,
     conceptSet = NULL,
     categories = categories,
     nameStyle = nameStyle,
+    inObservation = inObservation,
     name = name
   )
 }

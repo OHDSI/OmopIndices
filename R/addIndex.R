@@ -5,6 +5,7 @@ addIndex <- function(x,
                      conceptSet,
                      categories,
                      nameStyle,
+                     inObservation = TRUE,
                      name,
                      call = parent.frame()) {
   # input validation
@@ -21,6 +22,7 @@ addIndex <- function(x,
   x <- omopgenerics::validateNewColumn(x, outputColumns, call = call)
   name <- validateName(name, call = call)
   omopgenerics::assertList(categories, named = TRUE, class = "numeric", null = TRUE, call = call)
+  omopgenerics::assertLogical(inObservation, length = 1, call = call)
 
   # get components and formula from index definition
   components <- getComponents(definition)
@@ -56,7 +58,7 @@ addIndex <- function(x,
   nm2 <- omopgenerics::uniqueTableName()
   toDrop <- purrr::map_chr(components, "tmp_name")
   components <- components |>
-    purrr::map(\(comp) getComponentRecords(index, comp, conceptSet, scoreTable)) |>
+    purrr::map(\(comp) getComponentRecords(index, comp, conceptSet, scoreTable, inObservation)) |>
     purrr::reduce(dplyr::union_all) |>
     dplyr::compute(name = nm2)
 
@@ -210,16 +212,16 @@ qCategories <- function(categories) {
   )
 }
 # get the records for each of the index components
-getComponentRecords <- function(index, comp, conceptSet, scoreTable) {
+getComponentRecords <- function(index, comp, conceptSet, scoreTable, inObservation) {
   if (comp$type == "concept") {
-    getConceptRecords(index, comp, conceptSet, scoreTable)
+    getConceptRecords(index, comp, conceptSet, scoreTable, inObservation)
   } else if (comp$type == "concept_with_requirements") {
-    getConceptWithRequirementRecords(index, comp, conceptSet, scoreTable)
+    getConceptWithRequirementRecords(index, comp, conceptSet, scoreTable, inObservation)
   } else if (comp$type == "measurement") {
-    getMeasurementRecords(index, comp, conceptSet, scoreTable)
+    getMeasurementRecords(index, comp, conceptSet, scoreTable, inObservation)
   } else if (comp$type == "age_group") {
     getAgeGroupRecords(index, comp, scoreTable)
   } else if (comp$type == "polypharmacy") {
-    getPolypharmacyRecords(index, comp, scoreTable)
+    getPolypharmacyRecords(index, comp, scoreTable, inObservation)
   }
 }

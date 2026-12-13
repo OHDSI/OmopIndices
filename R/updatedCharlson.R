@@ -9,6 +9,7 @@
 #' `r documentationConceptSet(getNeededConcepts(indexDefinitions$updated_charlson))`
 #' @inheritParams categoriesDoc
 #' @inheritParams nameStyleDoc
+#' @inheritParams inObservationDoc
 #' @inheritParams nameDoc
 #'
 #' @returns The table `x` with a new column containing the updated Charlson
@@ -67,6 +68,7 @@ addUpdatedCharlsonIndex <- function(x,
                              conceptSet = getIndexCodelist("updated_charlson"),
                              nameStyle = "updated_charlson",
                              categories = NULL,
+                             inObservation = TRUE,
                              name = tableName(x)) {
   omopgenerics::assertLogical(ageAdjusted, length = 1)
   key <- ifelse(ageAdjusted, "updated_charlson_age_adjusted", "updated_charlson")
@@ -77,6 +79,7 @@ addUpdatedCharlsonIndex <- function(x,
     conceptSet = conceptSet,
     categories = categories,
     nameStyle = nameStyle,
+    inObservation = inObservation,
     name = name
   )
 }

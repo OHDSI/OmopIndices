@@ -13,6 +13,7 @@
 #' `r documentationConceptSet(getNeededConcepts(indexDefinitions$electronic_frailty_index_2))`
 #' @inheritParams categoriesDoc
 #' @inheritParams nameStyleDoc
+#' @inheritParams inObservationDoc
 #' @inheritParams nameDoc
 #'
 #' @returns The `x` table with a new eFI2 score column.
@@ -29,6 +30,7 @@ addElectronicFrailtyIndex2 <- function(x,
                                          "severe" = c(0.2392, Inf)
                                        ),
                                        nameStyle = "efi2",
+                                       inObservation = TRUE,
                                        name = tableName(x)) {
   addIndex(
     x = x,
@@ -37,6 +39,7 @@ addElectronicFrailtyIndex2 <- function(x,
     conceptSet = conceptSet,
     categories = categories,
     nameStyle = nameStyle,
+    inObservation = inObservation,
     name = name
   )
 }

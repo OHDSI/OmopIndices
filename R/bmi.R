@@ -55,7 +55,6 @@ addBMI <- function(x,
     type = "measurement",
     concept_set = "bmi",
     follow_up = lookbackDays,
-    in_observation = inObservation,
     tie = "max",
     score = "value"
   ))
@@ -67,6 +66,7 @@ addBMI <- function(x,
     conceptSet = conceptSet,
     categories = categories,
     nameStyle = nameStyle,
+    inObservation = inObservation,
     name = name
   )
 }

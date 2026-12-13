@@ -10,6 +10,7 @@
 #' @param conceptSet `r documentationConceptSet(getNeededConcepts(indexDefinitions$charlson))`
 #' @inheritParams categoriesDoc
 #' @inheritParams nameStyleDoc
+#' @inheritParams inObservationDoc
 #' @inheritParams nameDoc
 #'
 #' @returns The table `x` with a new column containing the Charlson Comorbidity
@@ -73,6 +74,7 @@ addCharlsonIndex <- function(x,
                              conceptSet = getIndexCodelist("charlson"),
                              nameStyle = "charlson",
                              categories = NULL,
+                             inObservation = TRUE,
                              name = tableName(x)) {
   omopgenerics::assertLogical(ageAdjusted, length = 1)
   key <- ifelse(ageAdjusted, "charlson_age_adjusted", "charlson")
@@ -83,6 +85,7 @@ addCharlsonIndex <- function(x,
     conceptSet = conceptSet,
     categories = categories,
     nameStyle = nameStyle,
+    inObservation = inObservation,
     name = name
   )
 }

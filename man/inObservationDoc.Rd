@@ -4,8 +4,9 @@
 \alias{inObservationDoc}
 \title{Helper for consistent documentation of \code{inObservation} argument}
 \arguments{
-\item{inObservation}{Logical; whether to restrict records to the person's
-observation period.}
+\item{inObservation}{Logical; whether to restrict records to the observation
+period containing the index date. The index is missing when the index date is
+outside observation, regardless of this setting.}
 }
 \description{
 Helper for consistent documentation of \code{inObservation} argument

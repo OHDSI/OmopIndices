@@ -49,9 +49,9 @@ getConceptRecords <- function(index,
                               comp,
                               conceptSet,
                               scoreTable,
+                              inObservation = TRUE,
                               eventDate = FALSE,
-                              measurement = FALSE,
-                              inObservation = TRUE) {
+                              measurement = FALSE) {
   cdm <- omopgenerics::cdmReference(table = index)
 
   # parameters
@@ -277,7 +277,7 @@ getConceptEpisodes <- function(subset,
   return(x)
 }
 # concepts with requirements ----
-getConceptWithRequirementRecords <- function(index, comp, conceptSet, scoreTable) {
+getConceptWithRequirementRecords <- function(index, comp, conceptSet, scoreTable, inObservation) {
   # prepare names
   cdm <- omopgenerics::cdmReference(table = index)
   tmpName <- comp$tmp_name
@@ -285,7 +285,10 @@ getConceptWithRequirementRecords <- function(index, comp, conceptSet, scoreTable
   comp$tmp_name <- nm
 
   # extract records
-  x <- getConceptRecords(index, comp, conceptSet, scoreTable, eventDate = TRUE)
+  x <- getConceptRecords(
+    index, comp, conceptSet, scoreTable, inObservation,
+    eventDate = TRUE
+  )
   on.exit(omopgenerics::dropSourceTable(cdm = cdm, name = nm), add = TRUE)
 
   # filter age
@@ -321,7 +324,7 @@ getConceptWithRequirementEpisodes <- function(subset, comp, conceptSet, scoreTab
   return(x)
 }
 # measurements ----
-getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
+getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObservation) {
   # prepare names
   cdm <- omopgenerics::cdmReference(table = index)
   tmpName <- comp$tmp_name
@@ -330,8 +333,8 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
 
   # extract measurements
   x <- getConceptRecords(
-    index, comp, conceptSet, scoreTable = NULL,
-    measurement = TRUE, inObservation = comp$in_observation %||% TRUE
+    index, comp, conceptSet, NULL, inObservation,
+    measurement = TRUE
   )
 
   # filter to values of interest
@@ -611,7 +614,7 @@ getAgeGroupEpisodes <- function(subset, comp, scoreTable) {
   return(ageGroupRecords)
 }
 # polypharmacy ----
-getPolypharmacyRecords <- function(index, comp, scoreTable) {
+getPolypharmacyRecords <- function(index, comp, scoreTable, inObservation) {
   cdm <- omopgenerics::cdmReference(table = index)
 
   # paramters
@@ -659,6 +662,14 @@ getPolypharmacyRecords <- function(index, comp, scoreTable) {
         dplyr::select(dplyr::all_of(sel)),
       by = "person_id"
     )
+
+  if (inObservation) {
+    x <- x |>
+      dplyr::filter(
+        .data$obs_start <= dplyr::coalesce(.data[[ids[2]]], .data[[ids[1]]]),
+        .data[[ids[1]]] <= .data$obs_end
+      )
+  }
 
   if (is.infinite(lookbackDays)) {
     x <- x |>

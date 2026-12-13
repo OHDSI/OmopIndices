@@ -44,24 +44,22 @@ test_that("measurement observation setting controls eligible records", {
       list(label = "higher", value_as_number = c(16, Inf), score = 2)
     )
   ))
-  scores <- function(definition) {
+  scores <- function(inObservation) {
     addIndex(
       x = cdm$cohort, definition = definition, indexDate = "index_date",
       conceptSet = list(measure = 1L), categories = NULL,
-      nameStyle = "score", name = omopgenerics::uniqueTableName()
+      nameStyle = "score", name = omopgenerics::uniqueTableName(),
+      inObservation = inObservation
     ) |>
       dplyr::collect() |>
       dplyr::arrange(.data$subject_id) |>
       dplyr::pull("score")
   }
 
-  # Only the observation period containing the index date is used by default.
-  expect_equal(scores(definition), c(0, 1, NA_real_))
-  definition[[1]]$in_observation <- TRUE
-  expect_equal(scores(definition), c(0, 1, NA_real_))
+  # Only the observation period containing the index date is used.
+  expect_equal(scores(TRUE), c(0, 1, NA_real_))
 
   # The latest record in the gap is eligible when filtering is disabled.
   # A score is still missing if the index date itself is outside observation.
-  definition[[1]]$in_observation <- FALSE
-  expect_equal(scores(definition), c(2, 1, NA_real_))
+  expect_equal(scores(FALSE), c(2, 1, NA_real_))
 })

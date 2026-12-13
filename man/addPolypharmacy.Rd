@@ -13,6 +13,7 @@ addPolypharmacy(
   group = "ingredient drug_era",
   categories = NULL,
   nameStyle = "polypharmacy",
+  inObservation = TRUE,
   name = tableName(x)
 )
 }
@@ -52,6 +53,10 @@ the order supplied, and the first matching interval is used. Missing scores
 are labelled \code{missing}.}
 
 \item{nameStyle}{A character string specifying the name of the new column.}
+
+\item{inObservation}{Logical; whether to restrict records to the observation
+period containing the index date. The index is missing when the index date is
+outside observation, regardless of this setting.}
 
 \item{name}{A character string specifying the name of the output table. If
 \code{NULL}, a temporary table is created.}
