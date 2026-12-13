@@ -29,6 +29,7 @@ importFrom(omopgenerics,
   tableName
 )
 importFrom(rlang,
+  "%||%",
   ":=",
   .data,
   .env

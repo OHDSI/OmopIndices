@@ -50,7 +50,8 @@ getConceptRecords <- function(index,
                               conceptSet,
                               scoreTable,
                               eventDate = FALSE,
-                              measurement = FALSE) {
+                              measurement = FALSE,
+                              inObservation = TRUE) {
   cdm <- omopgenerics::cdmReference(table = index)
 
   # parameters
@@ -112,12 +113,20 @@ getConceptRecords <- function(index,
         table <- domainsData$table[domainsData$domain_id == dom]
         concept <- domainsData$concept[domainsData$domain_id == dom]
         date <- domainsData$start[domainsData$domain_id == dom]
+        endDate <- domainsData$end[domainsData$domain_id == dom]
         res <- cdm[[table]] |>
           dplyr::inner_join(
             cdm[[nm2]],
             by = rlang::set_names("concept_id", concept)
           ) |>
           dplyr::inner_join(index, by = "person_id")
+        if (inObservation) {
+          res <- res |>
+            dplyr::filter(
+              .data$obs_start <= dplyr::coalesce(.data[[endDate]], .data[[date]]),
+              .data[[date]] <= .data$obs_end
+            )
+        }
         if (is.infinite(lookbackDays)) {
           res <- res |>
             dplyr::filter(.data[[date]] <= .data$index_date)
@@ -320,7 +329,10 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable) {
   comp$tmp_name <- nm
 
   # extract measurements
-  x <- getConceptRecords(index, comp, conceptSet, scoreTable = NULL, measurement = TRUE)
+  x <- getConceptRecords(
+    index, comp, conceptSet, scoreTable = NULL,
+    measurement = TRUE, inObservation = comp$in_observation %||% TRUE
+  )
 
   # filter to values of interest
   q <- comp$values |>

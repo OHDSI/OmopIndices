@@ -74,7 +74,8 @@
 # lookback_days* = nonnegative days, or Inf.
 # Select the latest eligible record in c(-lookback_days, 0) relative to the index
 # date, including both endpoints. addBMI exposes lookback_days as lookbackDays.
-# in_observation = TRUE (default); restrict records to observation periods.
+# in_observation = TRUE (default); restrict records to the observation period
+# containing the index date. The index is missing outside observation regardless.
 # tie = "max" (default) or "min": resolves same-day ties. An explicit list of
 #   band labels can instead define priority for categorical measurements.
 #   Ties are resolved on the latest eligible date; the first listed label wins.

@@ -65,8 +65,9 @@ NULL
 
 #' Helper for consistent documentation of `inObservation` argument
 #'
-#' @param inObservation Logical; whether to restrict records to the person's
-#' observation period.
+#' @param inObservation Logical; whether to restrict records to the observation
+#' period containing the index date. The index is missing when the index date is
+#' outside observation, regardless of this setting.
 #'
 #' @name inObservationDoc
 #' @keywords internal

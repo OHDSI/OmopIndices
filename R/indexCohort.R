@@ -162,7 +162,7 @@ indexCohort <- function(cdm,
 }
 
 # get the records for each of the index components
-getComponentRecords <- function(subset, comp, conceptSet, scoreTable) {
+getComponentEpisodes <- function(subset, comp, conceptSet, scoreTable) {
   if (comp$type == "concept") {
     getConceptEpisodes(subset, comp, conceptSet, scoreTable)
   } else if (comp$type == "concept_with_requirements") {

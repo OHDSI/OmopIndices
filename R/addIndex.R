@@ -33,6 +33,19 @@ addIndex <- function(x,
     dplyr::select(dplyr::all_of(c("person_id" = id, "index_date" = indexDate))) |>
     dplyr::filter(!is.na(.data$person_id), !is.na(.data$index_date)) |>
     dplyr::distinct() |>
+    dplyr::left_join(
+      cdm$observation_period |>
+        dplyr::select(
+          "person_id",
+          "obs_start" = "observation_period_start_date",
+          "obs_end" = "observation_period_end_date"
+        ),
+      by = dplyr::join_by(
+        "person_id",
+        x$index_date >= y$obs_start,
+        x$index_date <= y$obs_end
+      )
+    ) |>
     dplyr::compute(name = nm) |>
     addDbIndex("person_id", "index")
 
@@ -57,7 +70,7 @@ addIndex <- function(x,
     dplyr::distinct()
 
   # calculate score per person
-  qc <- "dplyr::coalesce(.data[[nameStyle]], 0)" |>
+  qc <- "dplyr::if_else(is.na(.data$obs_start), NA_real_, dplyr::coalesce(.data[[nameStyle]], 0))" |>
     rlang::set_names(nameStyle) |>
     rlang::parse_exprs()
   # apply categories
@@ -85,6 +98,7 @@ addIndex <- function(x,
   x <- x |>
     dplyr::left_join(
       index |>
+        dplyr::select(-"obs_start", -"obs_end") |>
         dplyr::rename(!!id := "person_id", !!indexDate := "index_date"),
       by = c(id, indexDate)
     ) |>

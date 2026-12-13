@@ -35,8 +35,9 @@ matching interval is used. An additional column named by appending
 \verb{_categories} to \code{nameStyle} is added, and missing BMI values are labelled
 \code{missing}.}
 
-\item{inObservation}{Logical; whether to restrict records to the person's
-observation period.}
+\item{inObservation}{Logical; whether to restrict records to the observation
+period containing the index date. The index is missing when the index date is
+outside observation, regardless of this setting.}
 
 \item{name}{A character string specifying the name of the output table. If
 \code{NULL}, a temporary table is created.}
