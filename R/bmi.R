@@ -54,7 +54,7 @@ addBMI <- function(x,
   definition <- list(list(
     type = "measurement",
     concept_set = "bmi",
-    follow_up = lookbackDays,
+    lookback_days = lookbackDays,
     tie = "max",
     score = "value"
   ))

@@ -20,9 +20,9 @@
 #   can instead use score = "value" to return the selected value/count, as in
 #   standalone BMI and polypharmacy. In this mode, omit the scoring bands.
 # - Bands are lists of named fields, not positional vectors. Each band has a
-#   label, a range and a score. Ranges include both endpoints by default;
-#   lower_inclusive / upper_inclusive = FALSE makes an endpoint exclusive.
-#   Use nonoverlapping bands; unmatched values contribute zero in scored mode.
+#   label, a range and a score. Ranges include both endpoints; when bands
+#   overlap, the first matching band is used. Unmatched values contribute zero
+#   in scored mode.
 #
 # **concept**
 # type* = "concept"
@@ -44,7 +44,7 @@
 #
 # **age_group**
 # type* = "age_group"
-# age_groups* = list of bands, each with:
+# values* = list of bands, each with:
 #   label* = unique band name, e.g. "50 to 59".
 #   age_range* = inclusive range of completed years, e.g. c(50, 59).
 #   score* = numeric contribution.
@@ -61,11 +61,11 @@
 # lookback_days* = nonnegative days. This defines the rolling assessment.
 # drug_group* = grouping for the drug concept, e.g. "ingredient drug_era",
 #   "ingredient drug_exposure", "concept_id", or an ATC level.
-# drug_groups* = scoring bands (omit when score = "value"), each with:
+# values* = scoring bands (omit when score = "value"), each with:
 #   label* = unique band name.
 #   drug_range* = inclusive count range, e.g. c(5, 9) or c(10, Inf).
 #   score* = numeric contribution.
-# drug_group controls how drugs are counted; drug_groups maps the resulting
+# drug_group controls how drugs are counted; values maps the resulting
 # count to points.
 #
 # **measurement**
@@ -80,22 +80,20 @@
 # tie = "max" (default) or "min": resolves same-day ties. An explicit list of
 #   band labels can instead define priority for categorical measurements.
 #   Ties are resolved on the latest eligible date; the first listed label wins.
-# measurement_groups* = scoring bands (omit when score = "value"), each with:
+# values* = scoring bands (omit when score = "value"), each with:
 #   label* = unique band name.
-#   measurement_value = numeric range, with optional endpoint exclusions.
-#   measurement_concept = codelist name for categorical value_as_concept_id.
-#   measurement_unit = optional accepted unit concept ID(s), applied before
+#   value_as_number = inclusive numeric range.
+#   value_as_concept_id = codelist name for categorical values.
+#   unit_concept_id = optional codelist name for accepted units, applied before
 #   selecting a record. Omission preserves the current BMI behaviour of no
 #   unit restriction. Different units are not automatically converted.
 #   score* = numeric contribution.
-#   Supply at least one of measurement_value and measurement_concept per band.
+#   Supply at least one of value_as_number and value_as_concept_id per band.
 #   If both are supplied, both must match. Unmatched values contribute zero.
 #
 # Utility functions:
-#   getFormula(definition)          -- score expression for addIndex
-#   getAddComponents(definition)    -- input extraction for addIndex
-#   getPointsMatrix(definition)     -- fixed points and scoring groups
-#   getCohortComponents(definition) -- time intervals for indexCohort
+#   getComponents(definition)       -- input extraction for addIndex
+#   getScoreTable(definition)       -- fixed points and scoring groups
 #   getNeededConcepts(definition)   -- required codelist names
 #
 # TODO: adapt and validate these contracts before exposing general addIndex /

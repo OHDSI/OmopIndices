@@ -72,7 +72,14 @@ addIndex <- function(x,
     dplyr::distinct()
 
   # calculate score per person
-  qc <- "dplyr::if_else(is.na(.data$obs_start), NA_real_, dplyr::coalesce(.data[[nameStyle]], 0))" |>
+  if (length(definition) == 1 &&
+      definition[[1]]$type == "measurement" &&
+      identical(definition[[1]]$score, "value")) {
+    qc <- "dplyr::if_else(is.na(.data$obs_start), NA_real_, .data[[nameStyle]])"
+  } else {
+    qc <- "dplyr::if_else(is.na(.data$obs_start), NA_real_, dplyr::coalesce(.data[[nameStyle]], 0))"
+  }
+  qc <- qc |>
     rlang::set_names(nameStyle) |>
     rlang::parse_exprs()
   # apply categories
@@ -161,9 +168,11 @@ getComponents <- function(definition) {
 }
 # equivalence between concept_set, group, group_hierarchy, score
 getScoreTable <- function(definition) {
-  definition |>
+  scores <- definition |>
     purrr::map(\(def) {
-      if (def$type %in% c("concept", "concept_with_requirements")) {
+      if (identical(def$score, "value")) {
+        NULL
+      } else if (def$type %in% c("concept", "concept_with_requirements")) {
         dplyr::tibble(
           concept_set = def$concept_set,
           group_name = def$group %||% NA_character_,
@@ -181,7 +190,11 @@ getScoreTable <- function(definition) {
           dplyr::bind_rows()
       }
     }) |>
-    dplyr::bind_rows() |>
+    dplyr::bind_rows()
+  dplyr::bind_rows(
+    dplyr::tibble(concept_set = character(), group_name = character(), score = numeric()),
+    scores
+  ) |>
     # add group when NA
     dplyr::mutate(group_name = dplyr::coalesce(
       .data$group_name,

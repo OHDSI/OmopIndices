@@ -27,9 +27,9 @@ defines the index date.}
 \item{lookbackDays}{Nonnegative number of days to look back from \code{indexDate},
 including both endpoints. The default, \code{0}, uses the index date.}
 
-\item{overlap}{Logical; if \code{TRUE}, count drug records that overlap in time.
-If \code{FALSE}, count drug records that occur within the window without
-requiring them to overlap one another.}
+\item{overlap}{Logical; if \code{TRUE}, count the maximum number of distinct drug
+groups active at the same time within the window. If \code{FALSE}, count distinct
+drug groups with records in the window, without requiring them to overlap.}
 
 \item{group}{Group at which drug records will be considered, it must be a
 choice between:
@@ -39,11 +39,7 @@ choice between:
 \item "ingredient drug_exposure" Records are grouped at ingredient level using
 the drug_exposure table.
 \item "ATC 1st", "ATC 2nd", "ATC 3rd", "ATC 4th", "ATC 5th" Records are grouped
-using different ATC groups levels. ATC codelists are retrieved using
-\code{CodelistGenerator::getATCCodes()}.
-\item Custom \code{conceptSet} a custom \code{codelist}, \code{codelist_with_details} or
-\code{concept_set_expression} concept set definition, \code{drug_concept_ids} not
-included in the conceptSet will be omitted.
+using the corresponding ATC level in the CDM vocabulary.
 }}
 
 \item{categories}{A named list of numeric vectors, each containing the lower
@@ -62,8 +58,8 @@ outside observation, regardless of this setting.}
 \code{NULL}, a temporary table is created.}
 }
 \value{
-The table \code{x} with a new column containing the maximum number of
-simultaneous ingredients in the window of interest.
+The table \code{x} with a new column containing the number of drug
+groups in the window of interest, using the selected overlap rule.
 }
 \description{
 Add the maximum number of ingredients to which an individual is simultaneously

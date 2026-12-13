@@ -18,6 +18,7 @@ test_that("measurement observation setting controls eligible records", {
         measurement_date = start + c(-10, -1, -1, 0, 5),
         value_as_number = c(10, 20, 20, 10, 20),
         value_as_concept_id = NA_integer_,
+        unit_concept_id = 0L,
         measurement_type_concept_id = 0L
       ),
       concept = dplyr::tibble(

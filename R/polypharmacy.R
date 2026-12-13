@@ -6,9 +6,9 @@
 #' @inheritParams indexDateDoc
 #' @param lookbackDays Nonnegative number of days to look back from `indexDate`,
 #' including both endpoints. The default, `0`, uses the index date.
-#' @param overlap Logical; if `TRUE`, count drug records that overlap in time.
-#' If `FALSE`, count drug records that occur within the window without
-#' requiring them to overlap one another.
+#' @param overlap Logical; if `TRUE`, count the maximum number of distinct drug
+#' groups active at the same time within the window. If `FALSE`, count distinct
+#' drug groups with records in the window, without requiring them to overlap.
 #' @param group Group at which drug records will be considered, it must be a
 #' choice between:
 #'   - "concept_id" Records are not grouped, each drug_concept_id counts as 1.
@@ -16,18 +16,14 @@
 #'   - "ingredient drug_exposure" Records are grouped at ingredient level using
 #'   the drug_exposure table.
 #'   - "ATC 1st", "ATC 2nd", "ATC 3rd", "ATC 4th", "ATC 5th" Records are grouped
-#'   using different ATC groups levels. ATC codelists are retrieved using
-#'   `CodelistGenerator::getATCCodes()`.
-#'   - Custom `conceptSet` a custom `codelist`, `codelist_with_details` or
-#'   `concept_set_expression` concept set definition, `drug_concept_ids` not
-#'   included in the conceptSet will be omitted.
+#'   using the corresponding ATC level in the CDM vocabulary.
 #' @inheritParams categoriesDoc
 #' @inheritParams nameStyleDoc
 #' @inheritParams inObservationDoc
 #' @inheritParams nameDoc
 #'
-#' @returns The table `x` with a new column containing the maximum number of
-#' simultaneous ingredients in the window of interest.
+#' @returns The table `x` with a new column containing the number of drug
+#' groups in the window of interest, using the selected overlap rule.
 #' @export
 #'
 #' @examples
@@ -60,6 +56,7 @@ addPolypharmacy <- function(x,
                             nameStyle = "polypharmacy",
                             inObservation = TRUE,
                             name = tableName(x)) {
+  omopgenerics::assertNumeric(lookbackDays, min = 0, length = 1)
   omopgenerics::assertLogical(overlap, length = 1)
   omopgenerics::assertCharacter(x = nameStyle, length = 1)
   nameStyle <- omopgenerics::toSnakeCase(x = nameStyle)

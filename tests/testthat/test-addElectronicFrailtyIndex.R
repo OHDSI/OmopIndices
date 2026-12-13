@@ -76,17 +76,17 @@ test_that("efi works", {
   observation_period = dplyr::tibble(
     "observation_period_id" = c(1L, 2L, 3L, 4L),
     "person_id" = c(1L, 2L, 3L, 4L),
-    "observation_period_start_date" = rep(as.Date("2001-01-01"),4),
+    "observation_period_start_date" = as.Date(c("2023-07-01", rep("2001-01-01", 3))),
     "observation_period_end_date" = rep(as.Date("2025-01-01"),4),
     "period_type_concept_id" = NA_integer_
   )
 
   concept <- dplyr::tibble(
-    "concept_id" = unlist(conceptSet),
-    "concept_name" = names(conceptSet),
-    "domain_id" = "Condition",
+    "concept_id" = c(unlist(conceptSet), 9001:9005),
+    "concept_name" = c(names(conceptSet), paste0("drug_", 1:5)),
+    "domain_id" = c(rep("Condition", length(conceptSet)), rep("Drug", 5)),
     "vocabulary_id" = "SNOMED",
-    "concept_class_id" = "Clinical Finding",
+    "concept_class_id" = c(rep("Clinical Finding", length(conceptSet)), rep("Ingredient", 5)),
     "standard_concept" = "S",
     "concept_code" = NA_character_,
     "valid_start_date" = as.Date("1950-01-01"),
@@ -94,11 +94,14 @@ test_that("efi works", {
   )
 
   drug_era <- dplyr::tibble(
-    "drug_era_id" = as.integer(),
-    "person_id" = as.integer(),
-    "drug_concept_id" = as.integer(),
-    "drug_era_start_date" = as.Date(character()),
-    "drug_era_end_date" = as.Date(character())
+    "drug_era_id" = 1:15,
+    "person_id" = c(rep(1L, 6), rep(2L, 5), rep(3L, 4)),
+    "drug_concept_id" = c(9001:9005, 9002L, 9001:9005, 9001:9004),
+    "drug_era_start_date" = as.Date(c(
+      "2023-03-01", rep("2023-12-01", 5), rep("2022-12-01", 5),
+      rep("2023-12-01", 4)
+    )),
+    "drug_era_end_date" = drug_era_start_date
   )
 
   cdm <- omopgenerics::cdmFromTables("tables" = list("person" = person,
@@ -107,21 +110,59 @@ test_that("efi works", {
                                                      "concept" = concept,
                                                      "drug_era" = drug_era),
                                      "cohort" = list("cohort" = cohort),
-                                     cdmName = "mock")
+                                     cdmName = "mock") |>
+    copyCdm()
+  on.exit({
+    dropCreatedTables(cdm)
+    CDMConnector::cdmDisconnect(cdm)
+  }, add = TRUE)
 
 
-  expect_no_error(expect_warning(
-    cdm[["cohort"]] <- cdm[["cohort"]] |>
+  expect_no_error(
+    result <- cdm[["cohort"]] |>
       addElectronicFrailtyIndex(indexDate = "cohort_start_date",
                                 conceptSet = conceptSet,
                                 nameStyle = "efi",
-                                categories = NULL)
-  ))
+                                categories = NULL,
+                                name = "efi_observed")
+  )
 
-  expect_equal(cdm[["cohort"]] |>
+  expect_equal(result |>
+                 dplyr::collect() |>
+                 dplyr::arrange(.data$subject_id) |>
                  dplyr::pull("efi"),
-               c(3/36, 35/36, 7/36, 0))
+               c(0, 35/36, 7/36, 0))
 
-  CDMConnector::cdmDisconnect(cdm)
+  expect_warning(
+    result <- result |>
+      addElectronicFrailtyIndex(
+        conceptSet = conceptSet,
+        inObservation = FALSE,
+        name = "efi_all_records"
+      ),
+    "overwritten"
+  )
+  result <- result |>
+    dplyr::collect() |>
+    dplyr::arrange(.data$subject_id)
+  expect_equal(result$efi, c(4/36, 35/36, 7/36, 0))
+  expect_identical(result$efi_categories, c("fit", "severe", "mild", "fit"))
+
+  cdm <- omopgenerics::insertTable(
+    cdm = cdm,
+    name = "outside_observation",
+    table = dplyr::tibble(person_id = 1L, index_date = as.Date("2023-01-01"))
+  )
+  for (inObservation in c(TRUE, FALSE)) {
+    result <- cdm$outside_observation |>
+      addElectronicFrailtyIndex(
+        indexDate = "index_date", conceptSet = conceptSet,
+        inObservation = inObservation,
+        name = paste0("efi_observation_", tolower(inObservation))
+      ) |>
+      dplyr::collect()
+    expect_true(is.na(result$efi))
+    expect_identical(result$efi_categories, "missing")
+  }
 
 })

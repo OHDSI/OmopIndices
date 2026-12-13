@@ -152,8 +152,7 @@ getConceptRecords <- function(index,
           dplyr::select(dplyr::any_of(c(
             "person_id", "index_date", "group_name", "group_hierarchy", "score",
             if (eventDate || measurement) c("event_date" = date),
-            if (measurement) "value_as_concept_id",
-            if (measurement) "value_as_number"
+            if (measurement) c("value_as_concept_id", "value_as_number", "unit_concept_id")
           )))
       }) |>
       purrr::reduce(dplyr::union_all)
@@ -337,16 +336,37 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
     measurement = TRUE
   )
 
+  if (identical(comp$score, "value")) {
+    x <- x |>
+      dplyr::group_by(.data$person_id, .data$index_date)
+    if (identical(comp$tie, "min")) {
+      x <- x |>
+        dplyr::filter(dplyr::min_rank(.data$value_as_number) == 1L)
+    } else {
+      x <- x |>
+        dplyr::filter(dplyr::min_rank(dplyr::desc(.data$value_as_number)) == 1L)
+    }
+    x <- x |>
+      dplyr::ungroup() |>
+      dplyr::select("person_id", "index_date", "score" = "value_as_number") |>
+      dplyr::distinct() |>
+      dplyr::mutate(group_name = !!tmpName, group_hierarchy = 1L) |>
+      dplyr::compute(name = tmpName)
+    omopgenerics::dropSourceTable(cdm = cdm, name = nm)
+    return(x)
+  }
+
   # filter to values of interest
   q <- comp$values |>
     purrr::map(\(vals) {
       range <- vals$value_as_number
       concept <- vals$value_as_concept_id
+      unit <- vals$unit_concept_id
       label <- vals$label
       if (!is.null(range)) {
         if (is.infinite(range[1])) {
           if (is.infinite(range[2])) {
-            q1 <- "TRUE"
+            q1 <- "!is.na(.data$value_as_number)"
           } else {
             q1 <- paste0(".data$value_as_number <= ", range[2])
           }
@@ -365,7 +385,12 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
         q1 <- NULL
       }
       if (!is.null(concept)) {
-        q2 <- paste0(".data$value_as_concept_id %in% !!conceptSet[['", concept, "']]")
+        ids <- unlist(conceptSet[concept], use.names = FALSE)
+        q2 <- if (length(ids) == 0) {
+          "FALSE"
+        } else {
+          paste0(".data$value_as_concept_id %in% c(", paste(ids, collapse = ", "), ")")
+        }
       } else {
         q2 <- NULL
       }
@@ -382,28 +407,61 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
           q <- paste0(q1, " & ", q2)
         }
       }
+      if (!is.null(unit)) {
+        ids <- unlist(conceptSet[unit], use.names = FALSE)
+        q <- if (length(ids) == 0) {
+          "FALSE"
+        } else {
+          paste0("(", q, ") & .data$unit_concept_id %in% c(",
+                 paste(ids, collapse = ", "), ")")
+        }
+      }
       paste0(q, " ~ '", label, "'")
     }) |>
     paste0(collapse = ", ")
   q <- paste0(
     "dplyr::case_when(",
     q,
-    ", .default = 'no_matching')"
+    ", .default = NA_character_)"
   ) |>
     rlang::parse_exprs() |>
     rlang::set_names("concept_set")
   x <- x |>
     dplyr::mutate(!!!q) |>
-    dplyr::select(!c("value_as_number", "value_as_concept_id"))
+    dplyr::select(!c("value_as_number", "value_as_concept_id", "unit_concept_id"))
 
   # join with scores
   nm2 <- omopgenerics::uniqueTableName()
   scoreTable <- scoreTable |>
-    dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label"))
+    dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label")) |>
+    dplyr::mutate(measurement_priority = match(
+      .data$concept_set, purrr::map_chr(comp$values, "label")
+    ))
+  tie <- comp$tie %||% "max"
+  if (!identical(tie, "max") && !identical(tie, "min")) {
+    scoreTable <- scoreTable |>
+      dplyr::mutate(tie_priority = match(.data$concept_set, unlist(tie)))
+  }
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
   x <- x |>
-    dplyr::inner_join(cdm[[nm2]], by = "concept_set") |>
-    dplyr::select(!"concept_set") |>
+    dplyr::inner_join(cdm[[nm2]], by = "concept_set", na_matches = "never")
+  x <- x |>
+    dplyr::group_by(.data$person_id, .data$index_date)
+  if (identical(tie, "max")) {
+    x <- x |>
+      dplyr::filter(dplyr::min_rank(dplyr::desc(.data$score)) == 1L)
+  } else if (identical(tie, "min")) {
+    x <- x |>
+      dplyr::filter(dplyr::min_rank(.data$score) == 1L)
+  } else {
+    x <- x |>
+      dplyr::filter(dplyr::min_rank(.data$tie_priority) == 1L)
+  }
+  x <- x |>
+    dplyr::filter(dplyr::min_rank(.data$measurement_priority) == 1L) |>
+    dplyr::ungroup() |>
+    dplyr::select("person_id", "index_date", "group_name", "group_hierarchy", "score") |>
+    dplyr::distinct() |>
     dplyr::compute(name = tmpName)
 
   omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
@@ -616,122 +674,124 @@ getAgeGroupEpisodes <- function(subset, comp, scoreTable) {
 # polypharmacy ----
 getPolypharmacyRecords <- function(index, comp, scoreTable, inObservation) {
   cdm <- omopgenerics::cdmReference(table = index)
-
-  # paramters
-  tmpName <- comp$tmp_name
   lookbackDays <- comp$lookback_days
-  overlap <- comp$overlap
   drugGroup <- comp$drug_group
-
-  # subset records
-  table <- ifelse(drugGroup == "ingredient drug_era", "drug_era", "drug_exposure")
-  join <- validateGroup(group, cdm)
-
-  # check table is empty
-  if (omopgenerics::isTableEmpty(cdm[[table]])) {
-    cli::cli_warn(c("!" = "{.pkg {table}} table is empty."))
-    x <- emptyRecords(cdm = cdm) |>
-      dplyr::compute(name = tmpName)
-    return(x)
-  }
-
+  table <- if (identical(drugGroup, "ingredient drug_era")) "drug_era" else "drug_exposure"
+  join <- validateGroup(drugGroup, cdm)
   pref <- omopgenerics::tmpPrefix()
 
-  # intersect with table
-  ids <- omopgenerics::uniqueId(n = 3, exclude = colnames(x))
-  sel <- c(
-    "person_id",
-    omopgenerics::omopColumns(table = table, field = "start_date"),
-    omopgenerics::omopColumns(table = table, field = "end_date"),
-    ifelse(is.character(join), "drug_concept_id", "group")
-  ) |>
-    rlang::set_names(nm = c("person_id", ids))
-  nm <- omopgenerics::uniqueTableName(prefix = pref)
+  if (omopgenerics::isTableEmpty(cdm[[table]])) {
+    cli::cli_warn(c("!" = "{.pkg {table}} table is empty."))
+  }
 
-  # join by groups
   records <- cdm[[table]]
   if (!is.character(join)) {
     records <- records |>
       dplyr::inner_join(join, by = "drug_concept_id")
   }
+  records <- records |>
+    dplyr::select(
+      "person_id",
+      "start_date" = omopgenerics::omopColumns(table = table, field = "start_date"),
+      "end_date" = omopgenerics::omopColumns(table = table, field = "end_date"),
+      "drug" = if (is.character(join)) "drug_concept_id" else "group"
+    ) |>
+    dplyr::mutate(end_date = dplyr::coalesce(.data$end_date, .data$start_date))
 
-  # useful records
-  x <- index |>
-    dplyr::inner_join(
-      records |>
-        dplyr::select(dplyr::all_of(sel)),
-      by = "person_id"
-    )
-
+  records <- index |>
+    dplyr::inner_join(records, by = "person_id") |>
+    dplyr::filter(.data$start_date <= .data$index_date)
   if (inObservation) {
-    x <- x |>
+    records <- records |>
       dplyr::filter(
-        .data$obs_start <= dplyr::coalesce(.data[[ids[2]]], .data[[ids[1]]]),
-        .data[[ids[1]]] <= .data$obs_end
+        .data$obs_start <= .data$end_date,
+        .data$start_date <= .data$obs_end
       )
   }
-
-  if (is.infinite(lookbackDays)) {
-    x <- x |>
-      dplyr::filter(.data$start_date <= .data$index_date)
-  } else {
-    x <- x |>
+  if (is.finite(lookbackDays)) {
+    records <- records |>
       dplyr::filter(
-        .data$start_date <= .data$index_date &
-          clock::date_count_between(start = .data$index_date, end = .data[[ids[1]]], precision = "day") <= .env$lookbackDays
-      )
-  }
-
-  # calculate number exposures
-  if (overlap) {
-    q <- "-min(.data$flag, na.rm = TRUE)" |>
-      rlang::set_names(nm = "concept_set") |>
-      rlang::parse_exprs()
-    x <- x |>
-      dplyr::select(dplyr::all_of(c("person_id", "index_date", "date" = ids[1]))) |>
-      dplyr::mutate(flag = -1L) |>
-      dplyr::union_all(
-        x |>
-          dplyr::select(dplyr::all_of(c("person_id", "index_date", "date" = ids[2]))) |>
-          dplyr::mutate(flag = 1L)
+        clock::date_count_between(
+          start = .data$end_date, end = .data$index_date, precision = "day"
+        ) <= !!lookbackDays
       ) |>
-      dplyr::group_by(.data$person_id, .data$index_date) |>
-      dplyr::arrange(.data$date, .data$flag) |>
-      dplyr::mutate(flag = cumsum(.data$flag)) |>
-      dplyr::summarise(!!!q) |>
-      dplyr::compute(name = nm)
-  } else {
-    q <- "dplyr::n_distinct(.data$drug)" |>
-      rlang::set_names(nm = "concept_set") |>
-      rlang::parse_exprs()
-    x <- x |>
-      dplyr::select(dplyr::all_of(c("person_id", "index_date", "drug" = ids[3]))) |>
-      dplyr::group_by(.data$person_id, .data$index_date) |>
-      dplyr::summarise(!!!q) |>
-      dplyr::compute(name = nm)
+      dplyr::mutate(start_date = dplyr::if_else(
+        clock::date_count_between(
+          start = .data$start_date, end = .data$index_date, precision = "day"
+        ) > !!lookbackDays,
+        as.Date(clock::add_days(.data$index_date, !!as.integer(-lookbackDays))),
+        .data$start_date
+      ))
   }
+  records <- records |>
+    dplyr::mutate(end_date = dplyr::if_else(
+      .data$end_date > .data$index_date, .data$index_date, .data$end_date
+    )) |>
+    dplyr::select("person_id", "index_date", "drug", "start_date", "end_date") |>
+    dplyr::compute(name = omopgenerics::uniqueTableName(prefix = pref))
 
-  # add intervals
-  categories <- purrr::map(comp$values, "drug_range")
-  names(categories) <- purrr::map(comp$values, "label")
-  q <- qCategories(categories) |>
-    rlang::parse_exprs() |>
-    rlang::set_names("concept_set")
-  x <- x |>
-    dplyr::mutate(!!!q)
+  if (omopgenerics::isTableEmpty(records)) {
+    counts <- records |>
+      dplyr::distinct(.data$person_id, .data$index_date) |>
+      dplyr::mutate(count = 0L)
+  } else if (comp$overlap) {
+    # Collapse overlapping records for the same drug before counting concurrent drugs.
+    records <- records |>
+      OmopConstructor::collapseRecords(
+        startDate = "start_date", endDate = "end_date",
+        by = c("person_id", "index_date", "drug"),
+        name = omopgenerics::uniqueTableName(prefix = pref)
+      )
+    counts <- records |>
+      dplyr::select("person_id", "index_date", "date" = "start_date") |>
+      dplyr::mutate(flag = 1L) |>
+      dplyr::union_all(
+        records |>
+          dplyr::mutate(date = as.Date(clock::add_days(.data$end_date, 1L))) |>
+          dplyr::select("person_id", "index_date", "date") |>
+          dplyr::mutate(flag = -1L)
+      ) |>
+      dplyr::group_by(.data$person_id, .data$index_date, .data$date) |>
+      dplyr::summarise(flag = sum(.data$flag), .groups = "drop_last") |>
+      dplyr::arrange(.data$date) |>
+      dplyr::mutate(flag = cumsum(.data$flag)) |>
+      dplyr::summarise(count = max(.data$flag), .groups = "drop")
+  } else {
+    counts <- records |>
+      dplyr::group_by(.data$person_id, .data$index_date) |>
+      dplyr::summarise(count = dplyr::n_distinct(.data$drug), .groups = "drop")
+  }
+  counts <- index |>
+    dplyr::select("person_id", "index_date") |>
+    dplyr::left_join(counts, by = c("person_id", "index_date")) |>
+    dplyr::mutate(count = dplyr::coalesce(.data$count, 0L))
 
-  # join with scores
-  nm2 <- omopgenerics::uniqueTableName()
-  scoreTable <- scoreTable |>
-    dplyr::filter(.data$concept_set %in% !!names(categories))
-  cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
-  x <- x |>
-    dplyr::inner_join(cdm[[nm]], by = "concept_set") |>
-    dplyr::select(!"concept_set") |>
-    dplyr::compute(name = tmpName)
-
-  omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
-
+  if (identical(comp$score, "value")) {
+    x <- counts |>
+      dplyr::mutate(
+        group_name = !!comp$tmp_name,
+        group_hierarchy = 1L, score = as.numeric(.data$count)
+      ) |>
+      dplyr::select("person_id", "index_date", "group_name", "group_hierarchy", "score")
+  } else {
+    categories <- purrr::map(comp$values, "drug_range") |>
+      rlang::set_names(purrr::map_chr(comp$values, "label"))
+    nameStyle <- "count"
+    q <- qCategories(categories) |>
+      rlang::set_names("concept_set") |>
+      rlang::parse_exprs()
+    nm <- omopgenerics::uniqueTableName(prefix = pref)
+    cdm <- omopgenerics::insertTable(
+      cdm = cdm, name = nm,
+      table = scoreTable |> dplyr::filter(.data$concept_set %in% !!names(categories))
+    )
+    x <- counts |>
+      dplyr::mutate(!!!q) |>
+      dplyr::inner_join(cdm[[nm]], by = "concept_set") |>
+      dplyr::select("person_id", "index_date", "group_name", "group_hierarchy", "score")
+  }
+  x <- x |> dplyr::compute(name = comp$tmp_name)
+  omopgenerics::dropSourceTable(cdm = cdm, name = dplyr::starts_with(pref))
   return(x)
 }
 getPolypharmacyEpisodes <- function(subset, comp, scoreTable) {
@@ -960,7 +1020,8 @@ emptyRecords <- function(cdm, eventDate = FALSE, measurement = FALSE) {
     x <- x |>
       dplyr::mutate(
         value_as_concept_id = NA_integer_,
-        value_as_number = NA_real_
+        value_as_number = NA_real_,
+        unit_concept_id = NA_integer_
       )
   } else {
     x <- x |>

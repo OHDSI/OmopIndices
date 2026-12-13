@@ -20,7 +20,7 @@ test_that("measurement definitions select and score eligible records", {
         value_as_number = c(20, 100, 30, 10, 25, 18.5, 22, 28, 30, 20, 30),
         value_as_concept_id = c(100L, 200L, 200L, 200L, 200L, 100L,
                                 100L, 200L, 200L, 100L, 200L),
-        unit_concept_id = c(1L, 2L, rep(1L, 9)),
+        unit_concept_id = c(1L, 4L, 1L, 1L, 3L, rep(1L, 6)),
         measurement_type_concept_id = 0L
       ),
       observation = dplyr::tibble(
@@ -49,20 +49,25 @@ test_that("measurement definitions select and score eligible records", {
   on.exit(dropCreatedTables(cdm), add = TRUE)
   originalTables <- omopgenerics::listSourceTables(cdm)
 
-  conceptSet <- list(measure = c(1L, 2L), normal = 100L, raised = 200L)
+  conceptSet <- list(
+    measure = c(1L, 2L), normal = 100L, raised = 200L,
+    common_units = c(1L, 3L), other_units = c(2L, 4L)
+  )
   definition <- list(list(
-    type = "measurement", concept_set = "measure", follow_up = 10,
-    measurement_groups = list(
-      list(label = "normal", measurement_value = c(18.5, 25),
-           lower_inclusive = FALSE, upper_inclusive = FALSE,
-           measurement_unit = 1L, score = 1),
-      list(label = "raised", measurement_value = c(25, Inf),
-           measurement_unit = 1L, score = 2)
+    type = "measurement", concept_set = "measure", lookback_days = 10,
+    values = list(
+      list(label = "normal", value_as_number = c(18.5, 25),
+           unit_concept_id = "common_units", score = 1),
+      list(label = "raised", value_as_number = c(25, Inf),
+           unit_concept_id = "common_units", score = 2)
     )
   ))
   scores <- function(definition) {
-    addIndex(cdm$cohort, definition, "cohort_start_date", NULL, conceptSet,
-             NULL, "score", "measurement_score") |>
+    addIndex(
+      x = cdm$cohort, definition = definition, indexDate = "cohort_start_date",
+      conceptSet = conceptSet, categories = NULL, nameStyle = "score",
+      name = "measurement_score"
+    ) |>
       dplyr::collect() |>
       dplyr::arrange(.data$subject_id) |>
       dplyr::pull("score")
@@ -70,33 +75,67 @@ test_that("measurement definitions select and score eligible records", {
 
   # Reject invalid units before choosing the latest date; retain unmatched values
   # as zero. Both lookback endpoints count, but expired/future records do not.
-  expect_equal(scores(definition), c(1, 0, 2, 0, 2, 0, 2, 0, 0))
+  # Both measurement bounds are inclusive; the first matching band wins at 25.
+  expect_equal(scores(definition), c(1, 0, 1, 1, 2, 0, 2, 0, 0))
+  missingUnits <- definition
+  missingUnits[[1]]$values[[1]]$unit_concept_id <- "missing_units"
+  expect_error(scores(missingUnits), "missing_units.*not found")
+  equalScores <- definition
+  equalScores[[1]]$values[[1]]$score <- 2
+  expect_equal(scores(equalScores), c(2, 0, 2, 2, 2, 0, 2, 0, 0))
   definition[[1]]$tie <- "min"
-  expect_equal(scores(definition), c(1, 0, 2, 0, 1, 0, 2, 0, 0))
+  expect_equal(scores(definition), c(1, 0, 1, 1, 1, 0, 2, 0, 0))
 
   # Without a unit restriction, person 1's more recent value is eligible.
-  definition[[1]]$measurement_groups <- purrr::map(
-    definition[[1]]$measurement_groups,
-    \(band) { band$measurement_unit <- NULL; band }
+  definition[[1]]$values <- purrr::map(
+    definition[[1]]$values,
+    \(band) { band$unit_concept_id <- NULL; band }
   )
-  expect_equal(scores(definition), c(2, 0, 2, 0, 1, 0, 2, 0, 0))
+  expect_equal(scores(definition), c(2, 0, 1, 1, 1, 0, 2, 0, 0))
+
+  # Units apply to each band as well as determining eligible records.
+  definition[[1]]$values[[1]]$unit_concept_id <- "common_units"
+  definition[[1]]$values[[2]]$unit_concept_id <- "other_units"
+  expect_equal(scores(definition), c(2, 0, 1, 1, 1, 0, 0, 0, 0))
+  definition[[1]]$values[[2]]$unit_concept_id <- NULL
+  expect_equal(scores(definition), c(2, 0, 1, 1, 1, 0, 2, 0, 0))
 
   definition[[1]]$tie <- list("normal", "raised")
-  definition[[1]]$measurement_groups <- list(
-    list(label = "normal", measurement_concept = "normal", measurement_unit = 1L, score = 1),
-    list(label = "raised", measurement_concept = "raised", measurement_unit = 1L, score = 2)
+  definition[[1]]$values <- list(
+    list(label = "normal", value_as_concept_id = "normal", unit_concept_id = "common_units", score = 1),
+    list(label = "raised", value_as_concept_id = "raised", unit_concept_id = "common_units", score = 2)
   )
   expect_equal(scores(definition), c(1, 2, 2, 1, 1, 0, 2, 0, 0))
 
   # A band specifying both constraints requires both to match.
-  definition[[1]]$measurement_groups[[2]]$measurement_value <- c(25, Inf)
+  definition[[1]]$values[[2]]$value_as_number <- c(25, Inf)
   expect_equal(scores(definition), c(1, 0, 2, 1, 1, 0, 2, 0, 0))
 
   # Source concepts with no measurement/observation domain give missing raw values.
   definition <- list(list(
-    type = "measurement", concept_set = "normal", follow_up = Inf, score = "value"
+    type = "measurement", concept_set = "normal", lookback_days = Inf, score = "value"
   ))
   expect_equal(scores(definition), rep(NA_real_, 9))
+
+  cdm$measurement <- cdm$measurement |>
+    dplyr::mutate(value_as_number = dplyr::if_else(
+      .data$measurement_id == 6L, NA_real_, .data$value_as_number
+    ))
+
+  # An unbounded numeric range excludes missing values, and a label may be
+  # named "no_matching" without assigning that score to unmatched values.
+  definition <- list(list(
+    type = "measurement", concept_set = "measure", lookback_days = 10,
+    values = list(list(label = "no_matching", value_as_number = c(-Inf, Inf), score = 1))
+  ))
+  expect_equal(scores(definition), c(1, 1, 1, 0, 1, 0, 1, 0, 0))
+
+  # Raw numeric values can use the minimum for measurements on the same day.
+  definition <- list(list(
+    type = "measurement", concept_set = "measure", lookback_days = 10,
+    score = "value", tie = "min"
+  ))
+  expect_equal(scores(definition), c(100, 10, 25, NA_real_, 22, NA_real_, 27, NA_real_, NA_real_))
 
   addedTables <- setdiff(omopgenerics::listSourceTables(cdm), originalTables)
   expect_true(all(grepl("measurement_score$", addedTables)))
