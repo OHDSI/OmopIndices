@@ -711,7 +711,7 @@ getPolypharmacyRecords <- function(index, comp, scoreTable) {
 
   return(x)
 }
-getPolypharmacyEpisodes <- function(index, comp, scoreTable) {
+getPolypharmacyEpisodes <- function(subset, comp, scoreTable) {
 
 }
 polypharmacyEpisodes <- function(cdm, comp, subset, pref) {
