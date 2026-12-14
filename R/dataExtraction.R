@@ -1022,6 +1022,39 @@ polypharmacyCountIntervals <- function(records, by = "person_id") {
     dplyr::select(dplyr::all_of(by), "episode_start", "episode_end", "num_counts") |>
     dplyr::ungroup()
 }
+# baseline ----
+getBaselineRecords <- function(index, comp, scoreTable) {
+  score <- scoreTable |>
+    dplyr::filter(.data$concept_set == comp$label)
+  index |>
+    dplyr::mutate(
+      group_name = !!score$group_name,
+      group_hierarchy = !!score$group_hierarchy,
+      score = !!score$score
+    ) |>
+    dplyr::compute(name = comp$tmp_name)
+}
+getBaselineEpisodes <- function(subset, comp, scoreTable) {
+  cdm <- omopgenerics::cdmReference(subset)
+  score <- scoreTable |>
+    dplyr::filter(.data$concept_set == comp$label)
+  subset |>
+    dplyr::inner_join(
+      cdm$observation_period |>
+        dplyr::select(
+          "person_id",
+          "start_date" = "observation_period_start_date",
+          "end_date" = "observation_period_end_date"
+        ),
+      by = "person_id"
+    ) |>
+    dplyr::mutate(
+      group_name = !!score$group_name,
+      group_hierarchy = !!score$group_hierarchy,
+      score = !!score$score
+    ) |>
+    dplyr::compute(name = comp$tmp_name)
+}
 # emptyRecords ----
 emptyRecords <- function(cdm, eventDate = FALSE, measurement = FALSE) {
   x <- cdm$person |>

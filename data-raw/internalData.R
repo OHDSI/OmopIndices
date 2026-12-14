@@ -95,6 +95,11 @@
 #   Supply at least one of value_as_number and value_as_concept_id per band.
 #   If both are supplied, both must match. Unmatched values contribute zero.
 #
+# **baseline**
+# type* = "baseline"
+# label*, score*, group* = a fallback contribution for each observation period.
+# Place it after the other components in its group.
+#
 # Utility functions:
 #   getComponents(definition)       -- input extraction for addIndex
 #   getScoreTable(definition)       -- fixed points and scoring groups
@@ -417,128 +422,289 @@ indexDefinitions$electronic_frailty_index <- c(
 indexDefinitions$electronic_frailty_index_2 <- list(
   list(
     type = "concept",
+    concept_set = "activity_limitation",
+    lookback_days = Inf,
+    score = 0.018,
+    group = "activity_limitation"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "barthel_measurement",
+    lookback_days = Inf,
+    values = list(list(
+      label = "barthel_measurement",
+      value_as_number = c(0, 90),
+      score = 0.018
+    )),
+    group = "activity_limitation"
+  ),
+  list(
+    type = "concept",
+    concept_set = "atrial_fibrilation",
+    lookback_days = Inf,
+    score = 0.015,
+    group = "atrial_fibrilation"
+  ),
+  list(
+    type = "concept_with_requirements",
+    concept_set = "atrial_fibrilation_old",
+    lookback_days = Inf,
+    score = 0.015,
+    require_age = c(55, Inf),
+    group = "atrial_fibrilation"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "atrial_fibrilation_measurement",
+    lookback_days = Inf,
+    values = list(list(
+      label = "atrial_fibrilation_measurement",
+      value_as_number = c(1, Inf),
+      score = 0.015
+    )),
+    group = "atrial_fibrilation"
+  ),
+  list(
+    type = "concept",
+    concept_set = "underweight",
+    lookback_days = Inf,
+    score = 0.052,
+    group = "bmi"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "bmi_measurement",
+    lookback_days = Inf,
+    values = list(
+      list(
+        label = "bmi_underweight",
+        value_as_number = c(0, 18.5),
+        score = 0.052
+      ),
+      list(
+        label = "bmi_not_underweight",
+        value_as_number = c(18.5, Inf),
+        score = 0
+      )
+    ),
+    group = "bmi"
+  ),
+  list(
+    type = "concept",
+    concept_set = "not_underweight",
+    lookback_days = Inf,
+    score = 0,
+    group = "bmi"
+  ),
+  list(
+    type = "baseline",
+    label = "bmi_missing",
+    score = 0.030,
+    group = "bmi"
+  ),
+  list(
+    type = "concept",
     concept_set = "cancer",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.029
   ),
   list(
     type = "concept",
-    concept_set = "copd_concept",
-    follow_up = Inf,
+    concept_set = "copd",
+    lookback_days = Inf,
     score = 0.014,
     group = "copd"
   ),
   list(
-    type = "measurement_flag",
+    type = "measurement",
     concept_set = "copd_measurement",
-    follow_up = Inf,
-    value_as_number = c(1, Inf),
-    score = 0.014,
+    lookback_days = Inf,
+    values = list(list(
+      label = "copd_measurement",
+      value_as_number = c(1, Inf),
+      score = 0.014
+    )),
     group = "copd"
   ),
   list(
     type = "concept",
     concept_set = "dementia",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.049,
     group = "cognition"
   ),
   list(
     type = "concept",
+    concept_set = "cognitive_impairment",
+    lookback_days = Inf,
+    score = 0.013,
+    group = "cognition"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "cognitive_impairment_measurement",
+    lookback_days = Inf,
+    values = list(list(
+      label = "cognitive_impairment_measurement",
+      value_as_number = c(8, Inf),
+      score = 0.013
+    )),
+    group = "cognition"
+  ),
+  list(
+    type = "concept",
     concept_set = "dressing_or_grooming_problems",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.006
   ),
   list(
     type = "concept",
     concept_set = "environment_problems",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.014
   ),
   list(
-    type = "concept",
-    concept_set = "fracture",
-    follow_up = Inf,
-    score = 0.009,
-    require_age = 55
+    type = "concept_with_requirements",
+    concept_set = "falls_long",
+    lookback_days = Inf,
+    score = 0.074,
+    require_age = c(55, Inf),
+    group = "falls"
   ),
   list(
-    type = "concept",
+    type = "concept_with_requirements",
+    concept_set = "falls_short",
+    lookback_days = 5 * 365,
+    score = 0.074,
+    require_age = c(55, Inf),
+    group = "falls"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "falls_measurement",
+    lookback_days = Inf,
+    values = list(list(
+      label = "falls_measurement",
+      value_as_number = c(1, Inf),
+      score = 0.074
+    )),
+    group = "falls"
+  ),
+  list(
+    type = "concept_with_requirements",
+    concept_set = "fracture",
+    lookback_days = Inf,
+    score = 0.009,
+    require_age = c(55, Inf)
+  ),
+  list(
+    type = "concept_with_requirements",
     concept_set = "fragility_fracture",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.021,
-    require_age = 55
+    require_age = c(55, Inf)
   ),
   list(
     type = "concept",
     concept_set = "heart_failure",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.013
   ),
   list(
     type = "concept",
+    concept_set = "housebound_long",
+    lookback_days = Inf,
+    score = 0.039,
+    group = "housebound"
+  ),
+  list(
+    type = "concept_with_requirements",
+    concept_set = "housebound_short",
+    lookback_days = 5 * 365,
+    score = 0.039,
+    require_age = c(55, Inf),
+    group = "housebound"
+  ),
+  list(
+    type = "concept",
     concept_set = "liver_problems",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.028
   ),
   list(
     type = "concept",
     concept_set = "medication_management_problems",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.038
   ),
-  # Add cognitive impairment before memory concerns in the cognition group.
   list(
     type = "concept",
     concept_set = "memory_concerns",
-    follow_up = 5 * 365,
+    lookback_days = 5 * 365,
     score = 0.014,
     group = "cognition"
   ),
   list(
     type = "concept",
     concept_set = "mobility_problems",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.056
   ),
   list(
     type = "concept",
     concept_set = "motor_neuron_disease",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.042
   ),
   list(
     type = "concept",
     concept_set = "palliative_care",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.061
   ),
   list(
     type = "concept",
     concept_set = "parkinsonism_tremor",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.004
   ),
   list(
     type = "concept",
     concept_set = "peptic_ulcer_disease",
-    follow_up = 5 * 365,
+    lookback_days = 5 * 365,
     score = 0.006
   ),
   list(
+    type = "concept",
+    concept_set = "peripheral_vascular",
+    lookback_days = Inf,
+    score = 0.003,
+    group = "peripheral_vascular"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "peripheral_vascular_measurement",
+    lookback_days = Inf,
+    values = list(list(
+      label = "peripheral_vascular_measurement",
+      value_as_number = c(0, 0.9499),
+      score = 0.003
+    )),
+    group = "peripheral_vascular"
+  ),
+  list(
     type = "polypharmacy",
-    name_style = "polypharmacy_categories",
     overlap = FALSE,
-    follow_up = 90,
+    lookback_days = 90,
     drug_group = "ingredient drug_era",
-    drug_groups = list(
+    values = list(
       list(
-        label = "5 to 9",
+        label = "five_to_nine",
         drug_range = c(5, 9),
         score = 0.038
       ),
       list(
-        label = "10 or more",
+        label = "ten_or_more",
         drug_range = c(10, Inf),
         score = 0.060
       )
@@ -547,32 +713,92 @@ indexDefinitions$electronic_frailty_index_2 <- list(
   list(
     type = "concept",
     concept_set = "requirement_for_care",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.025
   ),
   list(
     type = "concept",
+    concept_set = "respiratory_disease_long",
+    lookback_days = Inf,
+    score = 0.001,
+    group = "respiratory_disease"
+  ),
+  list(
+    type = "concept",
+    concept_set = "respiratory_disease_short",
+    lookback_days = 5 * 365,
+    score = 0.001,
+    group = "respiratory_disease"
+  ),
+  list(
+    type = "concept",
     concept_set = "seizures",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.003
   ),
   list(
     type = "concept",
     concept_set = "self_harm",
-    follow_up = 5 * 365,
+    lookback_days = 5 * 365,
     score = 0.001
   ),
   list(
     type = "concept",
+    concept_set = "skin_ulcer",
+    lookback_days = Inf,
+    score = 0.026,
+    group = "skin_ulcer"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "skin_ulcer_measurement",
+    lookback_days = Inf,
+    values = list(list(
+      label = "skin_ulcer_measurement",
+      value_as_number = c(1, Inf),
+      score = 0.026
+    )),
+    group = "skin_ulcer"
+  ),
+  list(
+    type = "concept",
+    concept_set = "social_vulnerability_long",
+    lookback_days = Inf,
+    score = 0.028,
+    group = "social_vulnerability"
+  ),
+  list(
+    type = "concept",
+    concept_set = "social_vulnerability_short",
+    lookback_days = 5 * 365,
+    score = 0.028,
+    group = "social_vulnerability"
+  ),
+  list(
+    type = "concept",
     concept_set = "stroke",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.013
   ),
   list(
     type = "concept",
     concept_set = "transient_ischaemic_attack",
-    follow_up = Inf,
+    lookback_days = Inf,
     score = 0.003
+  ),
+  list(
+    type = "concept",
+    concept_set = "weight_loss_long",
+    lookback_days = Inf,
+    score = 0.023,
+    group = "weight_loss"
+  ),
+  list(
+    type = "concept",
+    concept_set = "weight_loss_short",
+    lookback_days = 5 * 365,
+    score = 0.023,
+    group = "weight_loss"
   )
 )
 
