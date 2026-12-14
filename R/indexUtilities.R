@@ -6,6 +6,7 @@ getNeededConcepts <- function(definition) {
       } else if (x$type == "measurement") {
         c(
           x$concept_set,
+          x$unit_concept_id,
           as.character(unlist(purrr::map(x$values, "value_as_concept_id"))),
           as.character(unlist(purrr::map(x$values, "unit_concept_id")))
         )

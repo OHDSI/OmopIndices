@@ -77,9 +77,9 @@
 # The add function's inObservation argument controls whether records must be
 # in the observation period containing the index date. The index is missing
 # outside observation regardless.
-# tie = "max" (default) or "min": resolves same-day ties. An explicit list of
-#   band labels can instead define priority for categorical measurements.
-#   Ties are resolved on the latest eligible date; the first listed label wins.
+# For raw values, tie = "max" (default) or "min" selects among values on the
+#   latest eligible date. For scored measurements, the first matching band wins.
+# unit_concept_id = optional codelist name for accepted units when score = "value".
 # values* = scoring bands (omit when score = "value"), each with:
 #   label* = unique band name.
 #   value_as_number = inclusive numeric range.

@@ -327,6 +327,8 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
   )
 
   if (identical(comp$score, "value")) {
+    x <- x |>
+      dplyr::filter(!is.na(.data$value_as_number))
     if (!is.null(comp$unit_concept_id)) {
       x <- x |>
         dplyr::filter(
@@ -356,6 +358,18 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
     omopgenerics::dropSourceTable(cdm = cdm, name = nm)
     return(x)
   }
+
+  # Select the latest record with an accepted unit before assigning a band.
+  units <- purrr::map(comp$values, "unit_concept_id")
+  if (all(!purrr::map_lgl(units, is.null))) {
+    unitIds <- unlist(conceptSet[unlist(units)], use.names = FALSE)
+    x <- x |>
+      dplyr::filter(.data$unit_concept_id %in% !!unitIds)
+  }
+  x <- x |>
+    dplyr::group_by(.data$person_id, .data$index_date) |>
+    dplyr::filter(.data$event_date == max(.data$event_date, na.rm = TRUE)) |>
+    dplyr::ungroup()
 
   # filter to values of interest
   q <- comp$values |>
@@ -410,6 +424,7 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
     ", .default = NA_character_)"
   ) |>
     rlang::parse_exprs() |>
+    purrr::map(\(x) rlang::inject(rlang::expr(!!x))) |>
     rlang::set_names("concept_set")
   x <- x |>
     dplyr::mutate(!!!q) |>
@@ -418,9 +433,9 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
   # join with scores
   nm2 <- omopgenerics::uniqueTableName()
   scoreTable <- scoreTable |>
-    dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label")) |>
-    addDbIndex("concept_set", "key")
+    dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label"))
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
+  cdm[[nm2]] <- addDbIndex(cdm[[nm2]], "concept_set", "index")
   x <- x |>
     dplyr::inner_join(cdm[[nm2]], by = "concept_set") |>
     dplyr::select("person_id", "index_date", "group_name", "group_hierarchy", "score") |>
@@ -495,6 +510,7 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
     ", .default = 'no_matching')"
   ) |>
     rlang::parse_exprs() |>
+    purrr::map(\(x) rlang::inject(rlang::expr(!!x))) |>
     rlang::set_names("concept_set")
   x <- x |>
     dplyr::mutate(!!!q) |>
@@ -982,6 +998,7 @@ emptyRecords <- function(cdm, eventDate = FALSE, measurement = FALSE) {
   if (measurement) {
     x <- x |>
       dplyr::mutate(
+        event_date = as.Date(NA_character_),
         value_as_concept_id = NA_integer_,
         value_as_number = NA_real_,
         unit_concept_id = NA_integer_
