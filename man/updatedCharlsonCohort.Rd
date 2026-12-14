@@ -68,6 +68,7 @@ cdm$my_cohort <- updatedCharlsonCohort(
 )
 
 cdm$my_cohort
+
 settings(cdm$my_cohort)
 }
 }

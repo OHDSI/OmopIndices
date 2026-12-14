@@ -122,6 +122,7 @@ addUpdatedCharlsonIndex <- function(x,
 #' )
 #'
 #' cdm$my_cohort
+#'
 #' settings(cdm$my_cohort)
 #' }
 updatedCharlsonCohort <- function(cdm,

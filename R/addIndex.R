@@ -192,10 +192,15 @@ getScoreTable <- function(definition) {
       }
     }) |>
     dplyr::bind_rows()
-  dplyr::bind_rows(
+  scores <- dplyr::bind_rows(
     dplyr::tibble(concept_set = character(), group_name = character(), score = numeric()),
     scores
-  ) |>
+  )
+  duplicatedNames <- unique(scores$concept_set[duplicated(scores$concept_set)])
+  if (length(duplicatedNames) > 0) {
+    cli::cli_abort(c(x = "Score-table names must be unique across the definition: {.val {duplicatedNames}}."))
+  }
+  scores |>
     # add group_hierarchy
     dplyr::mutate(group_hierarchy = dplyr::row_number(), .by = "group_name")
 }

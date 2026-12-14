@@ -174,7 +174,8 @@ getConceptEpisodes <- function(subset,
                                comp,
                                conceptSet,
                                scoreTable,
-                               measurement = FALSE) {
+                               measurement = FALSE,
+                               eventDate = FALSE) {
   cdm <- omopgenerics::cdmReference(table = subset)
 
   # parameters
@@ -189,12 +190,17 @@ getConceptEpisodes <- function(subset,
 
   if (length(domains) == 0) {
     x <- emptyEpisodes(cdm = cdm, measurement = measurement)
+    if (eventDate) {
+      x <- x |>
+        dplyr::mutate(event_date = as.Date(NA_character_))
+    }
   } else {
     x <- domains |>
       purrr::map(\(dom) {
         table <- domainsData$table[domainsData$domain_id == dom]
         concept <- domainsData$concept[domainsData$domain_id == dom]
         date <- domainsData$start[domainsData$domain_id == dom]
+        endDate <- domainsData$end[domainsData$domain_id == dom]
         res <- cdm[[table]] |>
           dplyr::inner_join(
             cdm[[nm2]],
@@ -207,6 +213,20 @@ getConceptEpisodes <- function(subset,
               (!is.na(.data$value_as_concept_id) & .data$value_as_concept_id != 0) |
                 !is.na(.data$value_as_number)
             )
+        } else {
+          res <- res |>
+            dplyr::inner_join(
+              cdm$observation_period |>
+                dplyr::select(
+                  "person_id", "obs_start" = "observation_period_start_date",
+                  "obs_end" = "observation_period_end_date"
+                ),
+              by = "person_id"
+            ) |>
+            dplyr::filter(
+              .data$obs_start <= dplyr::coalesce(.data[[endDate]], .data[[date]]),
+              .data[[date]] <= .data$obs_end
+            )
         }
         if (is.infinite(lookbackDays)) {
           res <- res |>
@@ -217,10 +237,24 @@ getConceptEpisodes <- function(subset,
               .data[[date]], n = !!as.integer(lookbackDays)
             )))
         }
+        if (!measurement) {
+          res <- res |>
+            dplyr::mutate(
+              start_date = dplyr::if_else(
+                .data[[date]] < .data$obs_start, .data$obs_start, .data[[date]]
+              ),
+              end_date = dplyr::case_when(
+                is.na(.data$end_date) | .data$end_date > .data$obs_end ~ .data$obs_end,
+                .default = .data$end_date
+              )
+            ) |>
+            dplyr::filter(.data$start_date <= .data$end_date)
+        }
         res |>
           dplyr::select(dplyr::any_of(c(
             "person_id", "group_name", "group_hierarchy", "score",
-            "start_date" = date, "end_date",
+            if (measurement) c("start_date" = date) else "start_date", "end_date",
+            if (eventDate) c("event_date" = date),
             if (measurement) "value_as_concept_id",
             if (measurement) "value_as_number",
             if (measurement) "unit_concept_id"
@@ -266,14 +300,14 @@ getConceptWithRequirementEpisodes <- function(subset, comp, conceptSet, scoreTab
   comp$tmp_name <- nm
 
   # extract records
-  x <- getConceptEpisodes(subset, comp, conceptSet, scoreTable)
+  x <- getConceptEpisodes(subset, comp, conceptSet, scoreTable, eventDate = TRUE)
 
   # filter age
   ageRange <- comp$require_age
   x <- x |>
-    PatientProfiles::addAgeQuery(indexDate = "start_date") |>
+    PatientProfiles::addAgeQuery(indexDate = "event_date") |>
     filterWindow("age", ageRange) |>
-    dplyr::select(-"age") |>
+    dplyr::select(-"age", -"event_date") |>
     dplyr::compute(name = tmpName)
 
   omopgenerics::dropSourceTable(cdm = cdm, name = nm)
@@ -328,13 +362,8 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
   }
 
   # Select the latest record with an accepted unit before assigning a band.
-  units <- purrr::map(comp$values, "unit_concept_id")
-  if (all(!purrr::map_lgl(units, is.null))) {
-    unitIds <- unlist(conceptSet[unlist(units)], use.names = FALSE)
-    x <- x |>
-      dplyr::filter(.data$unit_concept_id %in% !!unitIds)
-  }
   x <- x |>
+    filterMeasurementUnits(comp$values, conceptSet) |>
     dplyr::group_by(.data$person_id, .data$index_date) |>
     dplyr::filter(.data$event_date == max(.data$event_date, na.rm = TRUE)) |>
     dplyr::ungroup()
@@ -371,6 +400,73 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
   # extract measurements
   x <- getConceptEpisodes(subset, comp, conceptSet, scoreTable = NULL, measurement = TRUE)
 
+  if (identical(comp$score, "value")) {
+    x <- x |>
+      dplyr::filter(!is.na(.data$value_as_number))
+    if (!is.null(comp$unit_concept_id)) {
+      x <- x |>
+        dplyr::filter(.data$unit_concept_id %in% !!conceptSet[[comp$unit_concept_id]])
+    }
+  } else {
+    x <- x |>
+      filterMeasurementUnits(comp$values, conceptSet)
+  }
+
+  # Measurements only contribute within the observation period containing them.
+  nm2 <- omopgenerics::uniqueTableName()
+  x <- x |>
+    dplyr::inner_join(
+      cdm$observation_period |>
+        dplyr::select(
+          "person_id", "obs_start" = "observation_period_start_date",
+          "obs_end" = "observation_period_end_date"
+        ),
+      by = "person_id"
+    ) |>
+    dplyr::filter(.data$obs_start <= .data$start_date, .data$start_date <= .data$obs_end) |>
+    dplyr::mutate(end_date = dplyr::case_when(
+      is.na(.data$end_date) | .data$obs_end <= .data$end_date ~ .data$obs_end,
+      .default = .data$end_date
+    )) |>
+    dplyr::compute(name = nm2)
+  omopgenerics::dropSourceTable(cdm = cdm, name = nm)
+
+  # A later measurement replaces the previous one, including an unmatched value.
+  nm3 <- omopgenerics::uniqueTableName()
+  dates <- x |>
+    dplyr::distinct(.data$person_id, .data$obs_start, .data$obs_end, .data$start_date) |>
+    dplyr::group_by(.data$person_id, .data$obs_start, .data$obs_end) |>
+    dplyr::arrange(.data$start_date) |>
+    dplyr::mutate(next_date = dplyr::lead(.data$start_date)) |>
+    dplyr::ungroup() |>
+    dplyr::compute(name = nm3)
+  x <- x |>
+    dplyr::inner_join(dates, by = c("person_id", "obs_start", "obs_end", "start_date")) |>
+    dplyr::mutate(end_date = dplyr::case_when(
+      is.na(.data$next_date) ~ .data$end_date,
+      is.na(.data$end_date) | .data$next_date <= .data$end_date ~
+        as.Date(clock::add_days(.data$next_date, -1L)),
+      .default = .data$end_date
+    )) |>
+    dplyr::select(-"next_date", -"obs_start", -"obs_end")
+
+  if (identical(comp$score, "value")) {
+    x <- x |>
+      dplyr::group_by(.data$person_id, .data$start_date, .data$end_date)
+    if (identical(comp$tie, "min")) {
+      x <- x |>
+        dplyr::summarise(score = min(.data$value_as_number, na.rm = TRUE), .groups = "drop")
+    } else {
+      x <- x |>
+        dplyr::summarise(score = max(.data$value_as_number, na.rm = TRUE), .groups = "drop")
+    }
+    x <- x |>
+      dplyr::mutate(group_name = !!tmpName, group_hierarchy = 1L) |>
+      dplyr::compute(name = tmpName)
+    omopgenerics::dropSourceTable(cdm = cdm, name = c(nm2, nm3))
+    return(x)
+  }
+
   # filter to values of interest
   q <- getMeasurementQuery(comp$values, conceptSet)
   x <- x |>
@@ -378,17 +474,26 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
     dplyr::select(!c("value_as_number", "value_as_concept_id", "unit_concept_id"))
 
   # join with scores
-  nm2 <- omopgenerics::uniqueTableName()
+  nm4 <- omopgenerics::uniqueTableName()
   scoreTable <- scoreTable |>
     dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label"))
-  cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
+  cdm <- omopgenerics::insertTable(cdm = cdm, name = nm4, table = scoreTable)
   x <- x |>
-    dplyr::inner_join(cdm[[nm2]], by = "concept_set") |>
+    dplyr::inner_join(cdm[[nm4]], by = "concept_set") |>
     dplyr::select(!"concept_set") |>
     dplyr::compute(name = tmpName)
 
-  omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
+  omopgenerics::dropSourceTable(cdm = cdm, name = c(nm2, nm3, nm4))
 
+  return(x)
+}
+filterMeasurementUnits <- function(x, values, conceptSet) {
+  units <- purrr::map(values, "unit_concept_id")
+  if (all(!purrr::map_lgl(units, is.null))) {
+    unitIds <- unlist(conceptSet[unlist(units)], use.names = FALSE)
+    x <- x |>
+      dplyr::filter(.data$unit_concept_id %in% !!unitIds)
+  }
   return(x)
 }
 getMeasurementQuery <- function(values, conceptSet) {
@@ -488,14 +593,20 @@ getAgeGroupRecords <- function(index, comp, scoreTable) {
 getAgeGroupEpisodes <- function(subset, comp, scoreTable) {
   cdm <- omopgenerics::cdmReference(table = subset)
 
-  # parameters
-  ageGroup <- comp$ageGroup
-
-  # internal prefix
-  ip <- omopgenerics::tmpPrefix()
+  # construct age groups
+  ageGroup <- purrr::map(comp$values, "age_range")
+  names(ageGroup) <- purrr::map_chr(comp$values, "label")
+  ageGroup <- ageGroup |>
+    purrr::map(\(ag) suppressWarnings(as.integer(ag)))
 
   # add observation periods
   subset <- subset |>
+    dplyr::inner_join(
+      cdm$person |>
+        dplyr::filter(!is.na(.data$year_of_birth)) |>
+        dplyr::select("person_id"),
+      by = "person_id"
+    ) |>
     dplyr::inner_join(
       cdm$observation_period |>
         dplyr::select(
@@ -504,24 +615,27 @@ getAgeGroupEpisodes <- function(subset, comp, scoreTable) {
           "observation_period_end_date"
         ),
       by = "person_id"
-    ) |>
-    dplyr::compute(name = omopgenerics::uniqueTableName(prefix = ip))
+    )
 
   # get dates of interest
-  ageGroup <- ageGroup |>
-    purrr::map(\(ag) suppressWarnings(as.integer(ag)))
   birthdays <- ageGroup |>
     purrr::map(\(ag) {ag + c(0L, 1L)}) |>
     unlist(use.names = FALSE) |>
     unique() |>
     purrr::keep(\(x) !is.na(x))
+  nm <- NULL
   for (bd in birthdays) {
-    index <- index |>
+    nm2 <- omopgenerics::uniqueTableName()
+    subset <- subset |>
       PatientProfiles::addBirthday(
         birthday = bd,
         birthdayName = sprintf("bd_%i", bd),
-        name = omopgenerics::uniqueTableName(prefix = ip)
+        name = nm2
       )
+    if (!is.null(nm)) {
+      omopgenerics::dropSourceTable(cdm = cdm, name = nm)
+    }
+    nm <- nm2
   }
 
   # filter to contribution of interest
@@ -549,21 +663,27 @@ getAgeGroupEpisodes <- function(subset, comp, scoreTable) {
           )", ag[2] + 1, ag[2] + 1
         ))
       }
-      q <- c(q, paste0('"', nm, '"')) |>
+      q <- c(q, deparse(nm)) |>
         rlang::parse_exprs() |>
-        rlang::set_names(c("episode_start", "episode_end", "cohort_name"))
+        rlang::set_names(c("start_date", "end_date", "concept_set"))
 
       subset |>
         dplyr::mutate(!!!q) |>
-        dplyr::filter(.data$episode_start <= .data$episode_end) |>
-        dplyr::select("person_id", "episode_start", "episode_end", "cohort_name") |>
-        dplyr::compute(name = omopgenerics::uniqueTableName(prefix = ip))
+        dplyr::filter(.data$start_date <= .data$end_date) |>
+        dplyr::select("person_id", "start_date", "end_date", "concept_set")
     }) |>
-    purrr::reduce(dplyr::union_all) |>
-    dplyr::compute(name = omopgenerics::uniqueTableName(prefix = pref))
+    purrr::reduce(dplyr::union_all)
 
-  # drop created tables
-  omopgenerics::dropSourceTable(cdm = cdm, name = dplyr::starts_with(ip))
+  # add scores
+  nm2 <- omopgenerics::uniqueTableName()
+  scoreTable <- scoreTable |>
+    dplyr::filter(.data$concept_set %in% !!names(ageGroup))
+  cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
+  ageGroupRecords <- ageGroupRecords |>
+    dplyr::inner_join(cdm[[nm2]], by = "concept_set") |>
+    dplyr::select("person_id", "start_date", "end_date", "group_name", "group_hierarchy", "score") |>
+    dplyr::compute(name = comp$tmp_name)
+  omopgenerics::dropSourceTable(cdm = cdm, name = c(nm, nm2))
 
   return(ageGroupRecords)
 }
@@ -932,7 +1052,6 @@ emptyEpisodes <- function(cdm, measurement = FALSE) {
     dplyr::select("person_id") |>
     dplyr::filter(.data$person_id < 0 & .data$person_id > 0) |>
     dplyr::mutate(
-      index_date = as.Date(NA_character_),
       start_date = as.Date(NA_character_),
       end_date = as.Date(NA_character_)
     )

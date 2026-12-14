@@ -20,7 +20,9 @@
 #   can instead use score = "value" to return the selected value/count, as in
 #   standalone BMI and polypharmacy. In this mode, omit the scoring bands.
 # - Bands are lists of named fields, not positional vectors. Each band has a
-#   label, a range and a score. Ranges include both endpoints; when bands
+#   label, a range and a score. Band labels and concept-set names must be unique
+#   across the definition's score table.
+#   Ranges include both endpoints; when bands
 #   overlap, the first matching band is used. Unmatched values contribute zero
 #   in scored mode.
 #
@@ -40,8 +42,6 @@
 # require_age* = c(5, Inf), inclusive age range AT THE EVENT. For example, a
 #   diagnosis recorded before age 5 never becomes eligible just because the
 #   person later turns 5.
-# This component is currently supported by addIndex() only.
-#
 # **age_group**
 # type* = "age_group"
 # values* = list of bands, each with:

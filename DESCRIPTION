@@ -36,6 +36,7 @@ Suggests:
     rmarkdown,
     RPostgres,
     testthat,
+    tidyr,
     visOmopResults
 URL: https://OHDSI.github.io/OmopIndices/
 BugReports: https://github.com/OHDSI/OmopIndices/issues

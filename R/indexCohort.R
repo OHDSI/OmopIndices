@@ -15,18 +15,19 @@ indexCohort <- function(cdm,
   conceptSet <- validateConceptSet(conceptSet, neededConcepts, cdm, call = call)
   omopgenerics::assertCharacter(subsetCohort, null = TRUE, call = call)
 
-  # get points and cohort components
-  points <- getPointsMatrix(definition)
-  cohortComponents <- getCohortComponents(definition)
+  # get score table
+  scoreTable <- getScoreTable(definition)
 
   # get individuals of interest
   pref <- omopgenerics::tmpPrefix()
+  subsetName <- NULL
   if (!is.null(subsetCohort)) {
+    subsetName <- omopgenerics::uniqueTableName(prefix = pref)
     subset <- cdm[[subsetCohort]] |>
       PatientProfiles::filterCohortId(cohortId = {{subsetCohortId}}) |>
       dplyr::distinct(.data$subject_id) |>
       dplyr::rename("person_id" = "subject_id") |>
-      dplyr::compute(name = omopgenerics::uniqueTableName(prefix = pref)) |>
+      dplyr::compute(name = subsetName) |>
       addDbIndex("person_id", "index")
   } else {
     subset <- cdm$person |>
@@ -40,9 +41,10 @@ indexCohort <- function(cdm,
   nm <- omopgenerics::uniqueTableName()
   toDrop <- purrr::map_chr(components, "tmp_name")
   components <- components |>
-    purrr::map(\(comp) getComponentEpisodes(index, comp, conceptSet, scoreTable)) |>
+    purrr::map(\(comp) getComponentEpisodes(subset, comp, conceptSet, scoreTable)) |>
     purrr::reduce(dplyr::union_all) |>
     dplyr::compute(name = nm)
+  omopgenerics::dropSourceTable(cdm = cdm, name = toDrop)
 
   # add missing end dates and ensure records are within observation
   nm2 <- omopgenerics::uniqueTableName()
@@ -56,11 +58,15 @@ indexCohort <- function(cdm,
         ),
       by = "person_id"
     ) |>
+    dplyr::filter(
+      .data$start_date <= .data$obs_end,
+      is.na(.data$end_date) | .data$end_date >= .data$obs_start
+    ) |>
     dplyr::mutate(
       start_date = dplyr::if_else(
         .data$start_date <= .data$obs_start,
-        .data$start_date,
-        .data$obs_start
+        .data$obs_start,
+        .data$start_date
       ),
       end_date = dplyr::case_when(
         is.na(.data$end_date) ~ .data$obs_end,
@@ -69,12 +75,12 @@ indexCohort <- function(cdm,
       )
     ) |>
     dplyr::filter(.data$start_date <= .data$end_date) |>
+    dplyr::select(-"obs_start", -"obs_end") |>
     dplyr::compute(name = nm2)
   omopgenerics::dropSourceTable(cdm = cdm, name = nm)
 
   # baseline intervals ensure people without component events receive 0 points
   nm3 <- omopgenerics::uniqueTableName()
-  baselineTable <- omopgenerics::uniqueTableName()
   components <- subset |>
     dplyr::inner_join(
       cdm$observation_period |>
@@ -86,14 +92,14 @@ indexCohort <- function(cdm,
       by = "person_id"
     ) |>
     dplyr::mutate(
-      group_id = "group_0",
+      group_name = !!pref,
       group_hierarchy = 0L,
       score = 0
     ) |>
-    dplyr::select("person_id", "start_date", "end_date", "group_id", "group_hierarchy", "score") |>
+    dplyr::select("person_id", "start_date", "end_date", "group_name", "group_hierarchy", "score") |>
     dplyr::union_all(components) |>
     dplyr::compute(name = nm3)
-  omopgenerics::dropSourceTable(cdm = cdm, name = nm2)
+  omopgenerics::dropSourceTable(cdm = cdm, name = c(nm2, subsetName))
 
   # prepare to add cohort_name
   nameStyle <- "score"
@@ -104,24 +110,28 @@ indexCohort <- function(cdm,
   # split episodes
   nm4 <- omopgenerics::uniqueTableName()
   nm5 <- omopgenerics::uniqueTableName()
-  aggregate <- splitEpisodes(episodes, nm4) |>
+  aggregate <- splitEpisodes(components, nm4) |>
     dplyr::inner_join(
-      episodes |>
-        dplyr::select("person_id", "start_date", "end_date", "points"),
+      components,
       by = dplyr::join_by(
         "person_id",
-        x$cohort_start_date <= y$episode_end,
-        y$episode_start <= x$cohort_end_date
+        x$cohort_start_date <= y$end_date,
+        y$start_date <= x$cohort_end_date
       )
     ) |>
     # solve groups
-    dplyr::group_by(.data$person_id, .data$cohort_start_date, .data$cohort_end_date, .data$group_id) |>
-    dplyr::filter(.data$group_heirarchy == min(.data$group_heirarchy, na.rm = TRUE)) |>
+    dplyr::group_by(.data$person_id, .data$cohort_start_date, .data$cohort_end_date, .data$group_name) |>
+    dplyr::filter(.data$group_hierarchy == min(.data$group_hierarchy, na.rm = TRUE)) |>
+    dplyr::select(
+      "person_id", "cohort_start_date", "cohort_end_date",
+      "group_name", "group_hierarchy", "score"
+    ) |>
     dplyr::distinct() |>
     # summarise score
     dplyr::group_by(.data$person_id, .data$cohort_start_date, .data$cohort_end_date) |>
     dplyr::summarise(score = sum(.data$score, na.rm = TRUE), .groups = "drop") |>
     dplyr::mutate(!!!q) |>
+    dplyr::filter(!is.na(.data$cohort_name)) |>
     dplyr::compute(name = nm5)
   omopgenerics::dropSourceTable(cdm = cdm, name = c(nm3, nm4))
 
@@ -178,10 +188,10 @@ getComponentEpisodes <- function(subset, comp, conceptSet, scoreTable) {
 splitEpisodes <- function(episodes, nm) {
   # split at every episode start and the day after every episode end
   episodes |>
-    dplyr::select("person_id", "cohort_start_date" = "episode_start") |>
+    dplyr::select("person_id", "cohort_start_date" = "start_date") |>
     dplyr::union_all(
       episodes |>
-        dplyr::select("person_id", "cohort_start_date" = "episode_end") |>
+        dplyr::select("person_id", "cohort_start_date" = "end_date") |>
         dplyr::mutate(cohort_start_date = as.Date(clock::add_days(.data$cohort_start_date, 1L)))
     ) |>
     dplyr::distinct() |>
@@ -196,25 +206,8 @@ splitEpisodes <- function(episodes, nm) {
 }
 collapseRecords1 <- function(x, nm) {
   x |>
-    dplyr::group_by(.data$person_id, .data$cohort_name) |>
-    dplyr::arrange(.data$cohort_start_date) |>
-    dplyr::mutate(
-      era_id = dplyr::if_else(
-        clock::date_count_between(
-          start = .data$cohort_start_date,
-          end = dplyr::lead(.data$cohort_end_date)
-        ) == 1,
-        0,
-        1
-      ),
-      era_id = cumsum(.data$era_id)
-    ) |>
-    dplyr::group_by(.data$person_id, .data$cohort_name, .data$era_id) |>
-    dplyr::summarise(
-      cohort_start_date = max(.data$cohort_start_date, na.rm = TRUE),
-      cohort_end_date = max(.data$cohort_end_date, na.rm = TRUE),
-      .groups = "drop"
-    ) |>
-    dplyr::select(!"era_id") |>
-    dplyr::compute(name = nm)
+    OmopConstructor::collapseRecords(
+      startDate = "cohort_start_date", endDate = "cohort_end_date",
+      by = c("person_id", "cohort_name"), gap = 1L, name = nm
+    )
 }
