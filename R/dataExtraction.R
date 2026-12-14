@@ -461,6 +461,7 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
     purrr::map(\(vals) {
       range <- vals$value_as_number
       concept <- vals$value_as_concept_id
+      unit <- vals$unit_concept_id
       label <- vals$label
       if (!is.null(range)) {
         if (is.infinite(range[1])) {
@@ -488,18 +489,16 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
       } else {
         q2 <- NULL
       }
-      if (is.null(q1)) {
-        if (is.null(q2)) {
-          q <- "FALSE"
-        } else {
-          q <- q2
-        }
+      if (!is.null(unit)) {
+        q3 <- paste0(".data$unit_concept_id %in% !!conceptSet[['", unit, "']]")
       } else {
-        if (is.null(q2)) {
-          q <- q1
-        } else {
-          q <- paste0(q1, " & ", q2)
-        }
+        q3 <- NULL
+      }
+      q <- c(q1, q2, q3)
+      if (length(q) == 0) {
+        q <- "FALSE"
+      } else {
+        q <- paste0(q, collapse = " & ")
       }
       paste0(q, " ~ '", label, "'")
     }) |>
@@ -514,7 +513,7 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
     rlang::set_names("concept_set")
   x <- x |>
     dplyr::mutate(!!!q) |>
-    dplyr::select(!c("value_as_number", "value_as_concept_id"))
+    dplyr::select(!c("value_as_number", "value_as_concept_id", "unit_concept_id"))
 
   # join with scores
   nm2 <- omopgenerics::uniqueTableName()
