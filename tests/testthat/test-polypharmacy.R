@@ -215,3 +215,140 @@ test_that("polypharmacy groups drug records and handles empty tables", {
   expect_equal(result$polypharmacy, c(0, 0))
   expect_identical(result$polypharmacy_categories, c("none", "none"))
 })
+
+test_that("polypharmacy cohorts match counts throughout observation", {
+  start <- as.Date("2000-01-01")
+  cdm <- omopgenerics::cdmFromTables(
+    tables = list(
+      person = dplyr::tibble(
+        person_id = 1:2, gender_concept_id = 0L, year_of_birth = 1970L,
+        race_concept_id = 0L, ethnicity_concept_id = 0L
+      ),
+      observation_period = dplyr::tibble(
+        observation_period_id = 1:3, person_id = c(1L, 1L, 2L),
+        observation_period_start_date = start + c(0, 12, 0),
+        observation_period_end_date = start + c(8, 15, 8),
+        period_type_concept_id = 0L
+      ),
+      drug_era = dplyr::tibble(
+        drug_era_id = 1:3, person_id = 1L, drug_concept_id = c(1L, 1L, 2L),
+        drug_era_start_date = start + c(1, 2, 4),
+        drug_era_end_date = start + c(2, 3, 4),
+        drug_exposure_count = 1L, gap_days = 0L
+      ),
+      drug_exposure = dplyr::tibble(
+        drug_exposure_id = 1:2, person_id = 1L, drug_concept_id = 1:2,
+        drug_exposure_start_date = start + c(1, 1),
+        drug_exposure_end_date = start + c(1, 1),
+        drug_type_concept_id = 0L
+      )
+    ),
+    cdmName = "polypharmacy_cohort"
+  ) |>
+    copyCdm()
+  on.exit(dropCreatedTables(cdm), add = TRUE)
+
+  categories <- list(none = c(0, 0), one = c(1, 1), multiple = c(2, Inf))
+  result <- polypharmacyCohort(cdm, categories, "default_polypharmacy")
+  expect_identical(
+    omopgenerics::settings(result) |>
+      dplyr::arrange(.data$cohort_definition_id) |>
+      dplyr::pull("cohort_name"),
+    names(categories)
+  )
+  expected <- dplyr::tibble(
+    subject_id = c(1L, 1L, 1L, 1L, 2L),
+    cohort_definition_id = c(1L, 2L, 1L, 1L, 1L),
+    cohort_start_date = start + c(0, 1, 5, 12, 0),
+    cohort_end_date = start + c(0, 4, 8, 15, 8)
+  )
+  result <- result |>
+    dplyr::collect() |>
+    dplyr::arrange(.data$subject_id, .data$cohort_start_date)
+  for (column in names(expected)) {
+    expect_equal(result[[column]], expected[[column]])
+  }
+
+  days <- dplyr::bind_rows(
+    dplyr::tibble(person_id = 1L, index_date = start + c(0:8, 12:15)),
+    dplyr::tibble(person_id = 2L, index_date = start + 0:8)
+  )
+  cdm <- omopgenerics::insertTable(cdm, name = "index_dates", table = days)
+
+  # The missing one-drug band must leave those days out of the cohort.
+  categories <- list(none = c(0, 0), multiple = c(2, Inf))
+  for (overlap in c(TRUE, FALSE)) {
+    result <- polypharmacyCohort(
+      cdm, categories, name = paste0("cohort_", tolower(overlap)),
+      lookbackDays = 2, overlap = overlap
+    ) |>
+      dplyr::collect() |>
+      as.data.frame()
+    counts <- addPolypharmacy(
+      cdm$index_dates, indexDate = "index_date", lookbackDays = 2,
+      overlap = overlap, name = paste0("counts_", tolower(overlap))
+    ) |>
+      dplyr::collect() |>
+      dplyr::mutate(expected = dplyr::case_when(
+        .data$polypharmacy == 0 ~ 1L,
+        .data$polypharmacy >= 2 ~ 2L,
+        .default = NA_integer_
+      ))
+    matched <- days |>
+      dplyr::left_join(
+        result,
+        by = dplyr::join_by(
+          person_id == subject_id,
+          index_date >= cohort_start_date,
+          index_date <= cohort_end_date
+        )
+      ) |>
+      dplyr::arrange(.data$person_id, .data$index_date)
+    expect_equal(nrow(matched), nrow(days))
+    expect_equal(
+      matched$cohort_definition_id,
+      counts |>
+        dplyr::arrange(.data$person_id, .data$index_date) |>
+        dplyr::pull("expected")
+    )
+  }
+
+  # Drug exposure has two distinct concepts on day 1; drug era has only one.
+  result <- polypharmacyCohort(
+    cdm, list(multiple = c(2, Inf)), "concept_polypharmacy", group = "concept_id"
+  ) |>
+    dplyr::collect()
+  expect_equal(result$subject_id, 1L)
+  expect_equal(result$cohort_start_date, start + 1)
+  expect_equal(result$cohort_end_date, start + 1)
+
+  cdm <- omopgenerics::insertTable(
+    cdm, name = "subset_cohort",
+    table = dplyr::tibble(
+      cohort_definition_id = 1:2, subject_id = 1:2,
+      cohort_start_date = start + 2, cohort_end_date = start + 2
+    )
+  )
+  cdm$subset_cohort <- omopgenerics::newCohortTable(cdm$subset_cohort)
+  result <- polypharmacyCohort(
+    cdm, list(all = c(0, Inf)), "subset_all", subsetCohort = "subset_cohort"
+  ) |>
+    dplyr::collect() |>
+    dplyr::arrange(.data$subject_id, .data$cohort_start_date)
+  expect_equal(unique(result$subject_id), 1:2)
+  expect_equal(result$cohort_start_date, start + c(0, 12, 0))
+
+  result <- polypharmacyCohort(
+    cdm, list(all = c(0, Inf)), "subset_one", subsetCohort = "subset_cohort",
+    subsetCohortId = 2L
+  ) |>
+    dplyr::collect()
+  expect_equal(result$subject_id, 2L)
+  expect_equal(result$cohort_start_date, start)
+  expect_equal(result$cohort_end_date, start + 8)
+
+  expect_error(polypharmacyCohort(cdm, categories, "bad", lookbackDays = -1))
+  expect_error(polypharmacyCohort(cdm, categories, "bad", overlap = NA))
+  expect_error(polypharmacyCohort(cdm, categories, "bad", group = "invalid"))
+  expect_error(polypharmacyCohort(cdm, list(c(0, 1)), "bad"))
+})

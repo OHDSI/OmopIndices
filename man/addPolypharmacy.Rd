@@ -25,7 +25,8 @@ addPolypharmacy(
 defines the index date.}
 
 \item{lookbackDays}{Nonnegative number of days to look back from \code{indexDate},
-including both endpoints. The default, \code{0}, uses the index date.}
+including both endpoints. Use \code{0} for the index date only or \code{Inf} for an
+unbounded lookback.}
 
 \item{overlap}{Logical; if \code{TRUE}, count the maximum number of distinct drug
 groups active at the same time within the window. If \code{FALSE}, count distinct
@@ -62,8 +63,7 @@ The table \code{x} with a new column containing the number of drug
 groups in the window of interest, using the selected overlap rule.
 }
 \description{
-Add the maximum number of ingredients to which an individual is simultaneously
-exposed within a specified window
+The lookback defaults to \code{0}.
 }
 \examples{
 \donttest{
