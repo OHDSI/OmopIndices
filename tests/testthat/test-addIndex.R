@@ -117,9 +117,12 @@ test_that("measurement definitions select and score eligible records", {
 
   # Source concepts with no measurement/observation domain give missing raw values.
   definition <- list(list(
-    type = "measurement", concept_set = "normal", lookback_days = Inf, score = "value"
+    type = "measurement", concept_set = "normal", lookback_days = Inf,
+    score = "value", zero_if_missing = FALSE
   ))
   expect_equal(scores(definition), rep(NA_real_, 9))
+  definition[[1]]$zero_if_missing <- TRUE
+  expect_equal(scores(definition), rep(0, 9))
   definition <- list(list(
     type = "measurement", concept_set = "normal", lookback_days = Inf,
     values = list(list(label = "any", value_as_number = c(-Inf, Inf), score = 1))
@@ -129,7 +132,8 @@ test_that("measurement definitions select and score eligible records", {
   # A raw value's unit concept set is applied before selecting the latest date.
   definition <- list(list(
     type = "measurement", concept_set = "measure", lookback_days = 10,
-    unit_concept_id = "common_units", score = "value", tie = "min"
+    unit_concept_id = "common_units", score = "value", tie = "min",
+    zero_if_missing = FALSE
   ))
   expect_equal(scores(definition), c(20, 10, 25, 18.5, 22, NA_real_, 27, NA_real_, NA_real_))
   definition[[1]]$tie <- NULL
@@ -153,7 +157,7 @@ test_that("measurement definitions select and score eligible records", {
   # Raw numeric values can use the minimum for measurements on the same day.
   definition <- list(list(
     type = "measurement", concept_set = "measure", lookback_days = 10,
-    score = "value", tie = "min"
+    score = "value", tie = "min", zero_if_missing = FALSE
   ))
   expect_equal(scores(definition), c(100, 10, 25, NA_real_, 22, NA_real_, 27, NA_real_, NA_real_))
 

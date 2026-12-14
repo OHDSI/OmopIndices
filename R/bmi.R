@@ -57,7 +57,8 @@ addBMI <- function(x,
     concept_set = "bmi",
     lookback_days = lookbackDays,
     tie = "max",
-    score = "value"
+    score = "value",
+    zero_if_missing = FALSE
   ))
 
   addIndex(
@@ -69,5 +70,72 @@ addBMI <- function(x,
     nameStyle = nameStyle,
     inObservation = inObservation,
     name = name
+  )
+}
+
+#' Create a cohort of BMI groups
+#'
+#' `r lifecycle::badge("experimental")`
+#'
+#' Cohort episodes represent periods within observation when the latest
+#' eligible BMI falls within each specified category. Days without an eligible
+#' BMI or without a matching category are not included. The lookback defaults
+#' to `Inf`. Measurements must occur within the same observation period.
+#' When several values occur on the same day, the maximum is used.
+#'
+#' @inheritParams cohortDoc
+#' @inheritParams lookbackDaysCohortDoc
+#' @param conceptSet `r documentationConceptSet("bmi")`
+#'
+#' @returns A cohort table.
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#' library(omock)
+#' library(duckdb)
+#' library(OmopIndices)
+#'
+#' cdm <- mockCdmFromDataset(datasetName = "GiBleed", source = "duckdb")
+#' cdm$my_cohort <- bmiCohort(
+#'   cdm = cdm,
+#'   categories = list(
+#'     "underweight" = c(0, 18.5),
+#'     "normal" = c(18.5, 24.9),
+#'     "overweight" = c(25, 29.9),
+#'     "obese" = c(30, Inf)
+#'   ),
+#'   name = "my_cohort"
+#' )
+#'
+#' cdm$my_cohort
+#' settings(cdm$my_cohort)
+#' }
+bmiCohort <- function(cdm,
+                      categories,
+                      name,
+                      conceptSet = getIndexCodelist("body_mass_index"),
+                      lookbackDays = Inf,
+                      subsetCohort = NULL,
+                      subsetCohortId = NULL) {
+  omopgenerics::assertNumeric(lookbackDays, min = 0, length = 1)
+
+  definition <- list(list(
+    type = "measurement",
+    concept_set = "bmi",
+    lookback_days = lookbackDays,
+    tie = "max",
+    score = "value",
+    zero_if_missing = FALSE
+  ))
+
+  indexCohort(
+    cdm = cdm,
+    definition = definition,
+    categories = categories,
+    name = name,
+    conceptSet = conceptSet,
+    subsetCohort = subsetCohort,
+    subsetCohortId = subsetCohortId
   )
 }
