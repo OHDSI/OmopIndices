@@ -166,3 +166,62 @@ test_that("measurement episodes apply named unit concept sets", {
   result <- episodes(comp)
   expect_equal(result$person_id, 1:4)
 })
+
+test_that("concept records remove repeated events without losing distinct scores or dates", {
+  start <- as.Date("2000-01-01")
+  cdm <- omopgenerics::cdmFromTables(
+    tables = list(
+      person = dplyr::tibble(
+        person_id = 1L, gender_concept_id = 0L, year_of_birth = 1990L,
+        race_concept_id = 0L, ethnicity_concept_id = 0L
+      ),
+      observation_period = dplyr::tibble(
+        observation_period_id = 1L, person_id = 1L,
+        observation_period_start_date = start,
+        observation_period_end_date = start + 10,
+        period_type_concept_id = 0L
+      ),
+      condition_occurrence = dplyr::tibble(
+        condition_occurrence_id = 1:3, person_id = 1L,
+        condition_concept_id = c(1L, 1L, 2L),
+        condition_start_date = start + c(1, 2, 2),
+        condition_end_date = start + c(1, 2, 2),
+        condition_type_concept_id = 0L
+      ),
+      concept = dplyr::tibble(
+        concept_id = 1:2, concept_name = c("First", "Second"), domain_id = "Condition",
+        vocabulary_id = "SNOMED", concept_class_id = "Clinical Finding",
+        standard_concept = "S", concept_code = as.character(concept_id),
+        valid_start_date = start - 100, valid_end_date = start + 100
+      )
+    ),
+    cdmName = "concept_records"
+  ) |>
+    copyCdm()
+  on.exit(dropCreatedTables(cdm), add = TRUE)
+
+  index <- cdm$person |>
+    dplyr::mutate(index_date = !!(start + 3)) |>
+    dplyr::select("person_id", "index_date")
+  comp <- list(concept_set = c("first", "second"), lookback_days = Inf)
+  conceptSet <- list(first = 1L, second = 2L) |>
+    omopgenerics::newCodelist()
+  scoreTable <- dplyr::tibble(
+    concept_set = c("first", "second"), group_name = "condition",
+    group_hierarchy = 1:2, score = c(1, 2)
+  )
+  records <- function(eventDate) {
+    comp$tmp_name <- omopgenerics::uniqueTableName()
+    getConceptRecords(index, comp, conceptSet, scoreTable,
+                      inObservation = FALSE, eventDate = eventDate) |>
+      dplyr::collect()
+  }
+
+  result <- records(FALSE) |> dplyr::arrange(.data$score)
+  expect_equal(nrow(result), 2L)
+  expect_equal(result$score, c(1, 2))
+
+  result <- records(TRUE) |> dplyr::arrange(.data$event_date, .data$score)
+  expect_equal(nrow(result), 3L)
+  expect_equal(result$event_date, start + c(1, 2, 2))
+})

@@ -159,3 +159,51 @@ test_that("polypharmacy episodes count drugs over the lookback window", {
   result <- scores(comp)
   expect_equal(result$score, rep(0.5, nrow(days)))
 })
+
+test_that("distinct drug intervals are extended before collapsing", {
+  start <- as.Date("2000-01-01")
+  cdm <- omopgenerics::cdmFromTables(
+    tables = list(
+      person = dplyr::tibble(
+        person_id = 1L, gender_concept_id = 0L, year_of_birth = 1990L,
+        race_concept_id = 0L, ethnicity_concept_id = 0L
+      ),
+      observation_period = dplyr::tibble(
+        observation_period_id = 1L, person_id = 1L,
+        observation_period_start_date = start,
+        observation_period_end_date = start + 9,
+        period_type_concept_id = 0L
+      ),
+      drug_era = dplyr::tibble(
+        drug_era_id = 1:4, person_id = 1L, drug_concept_id = c(1L, 1L, 1L, 2L),
+        drug_era_start_date = start + c(1, 3, 7, 4),
+        drug_era_end_date = start + c(1, 3, 7, 5),
+        drug_exposure_count = 1L, gap_days = 0L
+      )
+    ),
+    cdmName = "polypharmacy_intervals"
+  ) |>
+    copyCdm()
+  on.exit(dropCreatedTables(cdm), add = TRUE)
+
+  days <- dplyr::tibble(person_id = 1L, date = start + 0:9)
+  comp <- list(drug_group = "ingredient drug_era", overlap = FALSE, score = "value")
+  expected <- list(
+    c(0, 1, 0, 1, 1, 1, 0, 1, 0, 0),
+    c(0, 1, 1, 1, 2, 2, 1, 2, 1, 1),
+    c(0, 1, 1, 1, 2, 2, 2, 2, 2, 2)
+  )
+  for (i in seq_along(expected)) {
+    comp$lookback_days <- c(0, 2, Inf)[i]
+    comp$tmp_name <- omopgenerics::uniqueTableName()
+    result <- getPolypharmacyEpisodes(cdm$person, comp, NULL) |>
+      dplyr::collect()
+    result <- days |>
+      dplyr::left_join(
+        result,
+        by = dplyr::join_by("person_id", x$date >= y$start_date, x$date <= y$end_date)
+      ) |>
+      dplyr::arrange(.data$date)
+    expect_equal(result$score, expected[[i]])
+  }
+})

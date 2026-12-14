@@ -165,6 +165,10 @@ getConceptRecords <- function(index,
       }) |>
       purrr::reduce(dplyr::union_all)
   }
+  if (!eventDate && !measurement) {
+    x <- x |>
+      dplyr::distinct()
+  }
   x <- x |>
     dplyr::compute(name = tmpName)
   omopgenerics::dropSourceTable(cdm = cdm, name = nm2)
@@ -863,17 +867,16 @@ getPolypharmacyEpisodes <- function(subset, comp, scoreTable) {
       )
   } else {
     by <- c("person_id", "observation_period_id")
-    collapsedName <- omopgenerics::uniqueTableName(prefix = pref)
-    records <- records |>
-      OmopConstructor::collapseRecords(
-        startDate = "episode_start", endDate = "episode_end",
-        by = c(by, "drug"), name = collapsedName
-      )
-    omopgenerics::dropSourceTable(cdm = cdm, name = recordsName)
-    recordsName <- collapsedName
-
     # Expand concurrent counts or distinct drug intervals over the lookback.
     if (comp$overlap) {
+      collapsedName <- omopgenerics::uniqueTableName(prefix = pref)
+      records <- records |>
+        OmopConstructor::collapseRecords(
+          startDate = "episode_start", endDate = "episode_end",
+          by = c(by, "drug"), name = collapsedName
+        )
+      omopgenerics::dropSourceTable(cdm = cdm, name = recordsName)
+      recordsName <- collapsedName
       records <- polypharmacyCountIntervals(records, by = by)
     }
     if (is.infinite(comp$lookback_days)) {
