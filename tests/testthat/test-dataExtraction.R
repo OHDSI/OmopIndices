@@ -146,4 +146,23 @@ test_that("measurement episodes apply named unit concept sets", {
   expect_equal(nrow(episodes(comp)), 0L)
   comp$concept_set <- "condition"
   expect_equal(nrow(episodes(comp)), 0L)
+
+  cdm$measurement <- cdm$measurement |>
+    dplyr::mutate(value_as_number = dplyr::if_else(
+      .data$person_id == 5L, NA_real_, .data$value_as_number
+    ))
+  comp$concept_set <- "measure"
+  comp$values <- list(list(label = "no_matching", value_as_number = c(-Inf, Inf)))
+  scoreTable <- dplyr::tibble(
+    concept_set = "no_matching", group_name = "measure", group_hierarchy = 1L, score = 1
+  )
+
+  # An unbounded numeric range excludes records with only a categorical value.
+  result <- episodes(comp)
+  expect_equal(result$person_id, c(1L, 2L, 3L, 4L, 4L))
+
+  # An unmatched value must not receive the score for a band named "no_matching".
+  comp$values[[1]]$value_as_number <- c(19, 21)
+  result <- episodes(comp)
+  expect_equal(result$person_id, 1:4)
 })

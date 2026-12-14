@@ -372,7 +372,7 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
   x <- getConceptEpisodes(subset, comp, conceptSet, scoreTable = NULL, measurement = TRUE)
 
   # filter to values of interest
-  q <- getMeasurementQuery(comp$values, conceptSet, episodes = TRUE)
+  q <- getMeasurementQuery(comp$values, conceptSet)
   x <- x |>
     dplyr::mutate(!!!q) |>
     dplyr::select(!c("value_as_number", "value_as_concept_id", "unit_concept_id"))
@@ -391,7 +391,7 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
 
   return(x)
 }
-getMeasurementQuery <- function(values, conceptSet, episodes = FALSE) {
+getMeasurementQuery <- function(values, conceptSet) {
   q <- values |>
     purrr::map(\(vals) {
       range <- vals$value_as_number
@@ -401,7 +401,7 @@ getMeasurementQuery <- function(values, conceptSet, episodes = FALSE) {
       if (!is.null(range)) {
         if (is.infinite(range[1])) {
           if (is.infinite(range[2])) {
-            q1 <- if (episodes) "TRUE" else "!is.na(.data$value_as_number)"
+            q1 <- "!is.na(.data$value_as_number)"
           } else {
             q1 <- paste0(".data$value_as_number <= ", range[2])
           }
@@ -440,7 +440,7 @@ getMeasurementQuery <- function(values, conceptSet, episodes = FALSE) {
   q <- paste0(
     "dplyr::case_when(",
     q,
-    if (episodes) ", .default = 'no_matching')" else ", .default = NA_character_)"
+    ", .default = NA_character_)"
   ) |>
     rlang::parse_exprs() |>
     purrr::map(\(x) rlang::inject(rlang::expr(!!x))) |>
