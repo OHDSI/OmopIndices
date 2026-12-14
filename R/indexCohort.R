@@ -79,27 +79,35 @@ indexCohort <- function(cdm,
     dplyr::compute(name = nm2)
   omopgenerics::dropSourceTable(cdm = cdm, name = nm)
 
-  # baseline intervals ensure people without component events receive 0 points
-  nm3 <- omopgenerics::uniqueTableName()
-  components <- subset |>
-    dplyr::inner_join(
-      cdm$observation_period |>
-        dplyr::select(
-          "person_id",
-          "start_date" = "observation_period_start_date",
-          "end_date" = "observation_period_end_date"
-        ),
-      by = "person_id"
-    ) |>
-    dplyr::mutate(
-      group_name = !!pref,
-      group_hierarchy = 0L,
-      score = 0
-    ) |>
-    dplyr::select("person_id", "start_date", "end_date", "group_name", "group_hierarchy", "score") |>
-    dplyr::union_all(components) |>
-    dplyr::compute(name = nm3)
-  omopgenerics::dropSourceTable(cdm = cdm, name = c(nm2, subsetName))
+  # Add baseline intervals when missing components should contribute 0 points.
+  if (length(definition) == 1 &&
+      identical(definition[[1]]$zero_if_missing, FALSE)) {
+    nm3 <- nm2
+  } else {
+    nm3 <- omopgenerics::uniqueTableName()
+    components <- subset |>
+      dplyr::inner_join(
+        cdm$observation_period |>
+          dplyr::select(
+            "person_id",
+            "start_date" = "observation_period_start_date",
+            "end_date" = "observation_period_end_date"
+          ),
+        by = "person_id"
+      ) |>
+      dplyr::mutate(
+        group_name = !!pref,
+        group_hierarchy = 0L,
+        score = 0
+      ) |>
+      dplyr::select("person_id", "start_date", "end_date", "group_name", "group_hierarchy", "score") |>
+      dplyr::union_all(components) |>
+      dplyr::compute(name = nm3)
+    omopgenerics::dropSourceTable(cdm = cdm, name = nm2)
+  }
+  if (!is.null(subsetName)) {
+    omopgenerics::dropSourceTable(cdm = cdm, name = subsetName)
+  }
 
   # prepare to add cohort_name
   nameStyle <- "score"

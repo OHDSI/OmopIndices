@@ -19,6 +19,9 @@
 # - Scored components use finite, nonnegative numeric scores. Numeric sources
 #   can instead use score = "value" to return the selected value/count, as in
 #   standalone BMI and polypharmacy. In this mode, omit the scoring bands.
+# - A single-component definition can set zero_if_missing = FALSE to leave
+#   the result missing when no component is active. By default, missing
+#   components contribute zero. This applies to add and cohort calculations.
 # - Bands are lists of named fields, not positional vectors. Each band has a
 #   label, a range and a score. Band labels and concept-set names must be unique
 #   across the definition's score table.

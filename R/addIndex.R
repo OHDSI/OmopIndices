@@ -73,8 +73,7 @@ addIndex <- function(x,
 
   # calculate score per person
   if (length(definition) == 1 &&
-      definition[[1]]$type == "measurement" &&
-      identical(definition[[1]]$score, "value")) {
+      identical(definition[[1]]$zero_if_missing, FALSE)) {
     qc <- "dplyr::if_else(is.na(.data$obs_start), NA_real_, .data[[nameStyle]])"
   } else {
     qc <- "dplyr::if_else(is.na(.data$obs_start), NA_real_, dplyr::coalesce(.data[[nameStyle]], 0))"
