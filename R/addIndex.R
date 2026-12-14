@@ -169,13 +169,14 @@ getComponents <- function(definition) {
 # equivalence between concept_set, group, group_hierarchy, score
 getScoreTable <- function(definition) {
   scores <- definition |>
-    purrr::map(\(def) {
+    purrr::imap(\(def, i) {
+      defGroup <- sprintf("group_%03i", i)
       if (identical(def$score, "value")) {
         NULL
       } else if (def$type %in% c("concept", "concept_with_requirements")) {
         dplyr::tibble(
           concept_set = def$concept_set,
-          group_name = def$group %||% NA_character_,
+          group_name = def$group %||% defGroup,
           score = def$score
         )
       } else {
@@ -183,7 +184,7 @@ getScoreTable <- function(definition) {
           purrr::map(\(mg) {
             dplyr::tibble(
               concept_set = mg$label,
-              group_name = mg$group %||% def$group %||% NA_character_,
+              group_name = mg$group %||% def$group %||% defGroup,
               score = mg$score
             )
           }) |>
@@ -195,11 +196,6 @@ getScoreTable <- function(definition) {
     dplyr::tibble(concept_set = character(), group_name = character(), score = numeric()),
     scores
   ) |>
-    # add group when NA
-    dplyr::mutate(group_name = dplyr::coalesce(
-      .data$group_name,
-      paste0("group_", dplyr::row_number())
-    )) |>
     # add group_hierarchy
     dplyr::mutate(group_hierarchy = dplyr::row_number(), .by = "group_name")
 }

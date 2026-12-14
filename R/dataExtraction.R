@@ -156,16 +156,6 @@ getConceptRecords <- function(index,
           )))
       }) |>
       purrr::reduce(dplyr::union_all)
-    if (measurement) {
-      x <- x |>
-        dplyr::group_by(.data$person_id, .data$index_date) |>
-        dplyr::filter(.data$event_date == max(.data$event_date, na.rm = TRUE)) |>
-        dplyr::ungroup()
-      if (!eventDate) {
-        x <- x |>
-          dplyr::select(-"event_date")
-      }
-    }
   }
   x <- x |>
     dplyr::compute(name = tmpName)
@@ -337,19 +327,30 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
   )
 
   if (identical(comp$score, "value")) {
-    x <- x |>
-      dplyr::group_by(.data$person_id, .data$index_date)
-    if (identical(comp$tie, "min")) {
+    if (!is.null(comp$unit_concept_id)) {
       x <- x |>
-        dplyr::filter(dplyr::min_rank(.data$value_as_number) == 1L)
-    } else {
-      x <- x |>
-        dplyr::filter(dplyr::min_rank(dplyr::desc(.data$value_as_number)) == 1L)
+        dplyr::filter(
+          .data$unit_concept_id %in% !!conceptSet[[comp$unit_concept_id]]
+        )
     }
     x <- x |>
-      dplyr::ungroup() |>
-      dplyr::select("person_id", "index_date", "score" = "value_as_number") |>
-      dplyr::distinct() |>
+      dplyr::group_by(.data$person_id, .data$index_date) |>
+      dplyr::filter(.data$event_date == max(.data$event_date, na.rm = TRUE))
+    if (identical(comp$tie, "min")) {
+      x <- x |>
+        dplyr::summarise(
+          score = min(.data$value_as_number, na.rm = TRUE),
+          .groups = "drop"
+        )
+    } else {
+      x <- x |>
+        dplyr::summarise(
+          score = max(.data$value_as_number, na.rm = TRUE),
+          .groups = "drop"
+        )
+    }
+    x <- x |>
+      # using tmpName as group_name as it should be unique
       dplyr::mutate(group_name = !!tmpName, group_hierarchy = 1L) |>
       dplyr::compute(name = tmpName)
     omopgenerics::dropSourceTable(cdm = cdm, name = nm)
@@ -385,36 +386,20 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
         q1 <- NULL
       }
       if (!is.null(concept)) {
-        ids <- unlist(conceptSet[concept], use.names = FALSE)
-        q2 <- if (length(ids) == 0) {
-          "FALSE"
-        } else {
-          paste0(".data$value_as_concept_id %in% c(", paste(ids, collapse = ", "), ")")
-        }
+        q2 <- paste0(".data$value_as_concept_id %in% !!conceptSet[['", concept, "']]")
       } else {
         q2 <- NULL
       }
-      if (is.null(q1)) {
-        if (is.null(q2)) {
-          q <- "FALSE"
-        } else {
-          q <- q2
-        }
-      } else {
-        if (is.null(q2)) {
-          q <- q1
-        } else {
-          q <- paste0(q1, " & ", q2)
-        }
-      }
       if (!is.null(unit)) {
-        ids <- unlist(conceptSet[unit], use.names = FALSE)
-        q <- if (length(ids) == 0) {
-          "FALSE"
-        } else {
-          paste0("(", q, ") & .data$unit_concept_id %in% c(",
-                 paste(ids, collapse = ", "), ")")
-        }
+        q3 <- paste0(".data$unit_concept_id %in% !!conceptSet[['", unit, "']]")
+      } else {
+        q3 <- NULL
+      }
+      q <- c(q1, q2, q3)
+      if (length(q) == 0) {
+        q <- "FALSE"
+      } else {
+        q <- paste0(q, collapse = " & ")
       }
       paste0(q, " ~ '", label, "'")
     }) |>
@@ -433,33 +418,11 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
   # join with scores
   nm2 <- omopgenerics::uniqueTableName()
   scoreTable <- scoreTable |>
-    dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label")) |>
-    dplyr::mutate(measurement_priority = match(
-      .data$concept_set, purrr::map_chr(comp$values, "label")
-    ))
-  tie <- comp$tie %||% "max"
-  if (!identical(tie, "max") && !identical(tie, "min")) {
-    scoreTable <- scoreTable |>
-      dplyr::mutate(tie_priority = match(.data$concept_set, unlist(tie)))
-  }
+    dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label"))
+
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
   x <- x |>
-    dplyr::inner_join(cdm[[nm2]], by = "concept_set", na_matches = "never")
-  x <- x |>
-    dplyr::group_by(.data$person_id, .data$index_date)
-  if (identical(tie, "max")) {
-    x <- x |>
-      dplyr::filter(dplyr::min_rank(dplyr::desc(.data$score)) == 1L)
-  } else if (identical(tie, "min")) {
-    x <- x |>
-      dplyr::filter(dplyr::min_rank(.data$score) == 1L)
-  } else {
-    x <- x |>
-      dplyr::filter(dplyr::min_rank(.data$tie_priority) == 1L)
-  }
-  x <- x |>
-    dplyr::filter(dplyr::min_rank(.data$measurement_priority) == 1L) |>
-    dplyr::ungroup() |>
+    dplyr::inner_join(cdm[[nm2]], by = "concept_set") |>
     dplyr::select("person_id", "index_date", "group_name", "group_hierarchy", "score") |>
     dplyr::distinct() |>
     dplyr::compute(name = tmpName)
