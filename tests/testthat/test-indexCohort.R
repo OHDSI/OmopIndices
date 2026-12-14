@@ -65,7 +65,9 @@ test_that("check it works", {
                                                      "observation_period" = observation_period,
                                                      "condition_occurrence" = condition_occurrence,
                                                      "concept" = concept),
-                                     "cdmName" = "mock")
+                                     "cdmName" = "mock") |>
+    copyCdm()
+  on.exit(dropCreatedTables(cdm), add = TRUE)
 
   categories <- list("low" = c(0,2),
                      "moderate" = c(3, 5),
@@ -78,22 +80,27 @@ test_that("check it works", {
 
   expect_identical(cdm[["new_cohort"]] |>
                      settings() |>
+                     dplyr::arrange(.data$cohort_definition_id) |>
                      dplyr::pull("cohort_name"),
                    names(categories))
 
   expect_true(cdm[["new_cohort"]] |>
                 dplyr::filter(subject_id == 1L) |>
+                dplyr::collect() |>
                 nrow() == 2)
 
   expect_equal(
     cdm[["new_cohort"]] |>
       dplyr::filter(subject_id == 1L) |>
       dplyr::collect() |>
+      dplyr::arrange(.data$cohort_start_date) |>
       dplyr::select("cohort_start_date", "cohort_end_date") |>
       unlist(use.names = FALSE) |>
       as.Date(origin = "1970-01-01"),
     as.Date(c("2001-01-01", "2020-01-01", "2019-12-31", "2025-01-01"))
   )
+
+  dropCreatedTables(cdm)
 
   # edge case (change groups on 2020-12-21, 2020-12-22, 2020-12-23) ----
   categories <- list("low" = c(0,0),
@@ -120,7 +127,8 @@ test_that("check it works", {
                                                      "observation_period" = observation_period,
                                                      "condition_occurrence" = condition_occurrence,
                                                      "concept" = concept),
-                                     "cdmName" = "mock")
+                                     "cdmName" = "mock") |>
+    copyCdm()
 
   cdm[["new_cohort"]] <- updatedCharlsonCohort(cdm = cdm,
                                                categories = categories,
@@ -146,6 +154,8 @@ test_that("check it works", {
     as.Date(c("2020-12-20", "2020-12-21", "2025-01-01"))
   )
 
+  dropCreatedTables(cdm)
+
   cohort <- dplyr::tibble(
     "cohort_definition_id" = rep(1L, 2),
     "subject_id" = c(1L, 2L),
@@ -159,7 +169,8 @@ test_that("check it works", {
                                                      "condition_occurrence" = condition_occurrence,
                                                      "concept" = concept),
                                      "cohortTables" = list("cohort" = cohort),
-                                     "cdmName" = "mock")
+                                     "cdmName" = "mock") |>
+    copyCdm()
 
   cdm[["new_cohort"]] <- updatedCharlsonCohort(cdm = cdm,
                                                categories = categories,
@@ -170,6 +181,8 @@ test_that("check it works", {
 
   expect_identical(cdm[["new_cohort"]] |>
                      dplyr::distinct(subject_id) |>
+                     dplyr::collect() |>
+                     dplyr::arrange(subject_id) |>
                      dplyr::pull("subject_id"),
                    c(1L, 2L))
 
@@ -208,7 +221,7 @@ test_that("polypharmacy cohort intervals stay within observation periods", {
   )
   expected <- dplyr::tibble(
     subject_id = c(1L, 1L, 2L, 2L, 3L, 4L, 5L),
-    cohort_definition_id = c(1L, 2L, 2L, 2L, 1L, 1L, 1L),
+    cohort_definition_id = c(1L, 2L, 2L, 1L, 1L, 1L, 1L),
     cohort_start_date = start + c(0, 5, 0, 20, 0, 0, 0),
     cohort_end_date = start + c(4, 10, 10, 30, 10, 10, 10)
   )

@@ -74,7 +74,12 @@ test_that("updated CCI works", {
                                                      "condition_occurrence" = condition_occurrence,
                                                      "concept" = concept),
                                      "cohort" = list("cohort" = cohort),
-                                     cdmName = "mock")
+                                     cdmName = "mock") |>
+    copyCdm()
+  on.exit({
+    dropCreatedTables(cdm)
+    CDMConnector::cdmDisconnect(cdm)
+  }, add = TRUE)
 
 
   expect_no_error(cdm[["cohort"]] <- cdm[["cohort"]] |>
@@ -85,6 +90,8 @@ test_that("updated CCI works", {
                                             categories = NULL))
 
   expect_identical(cdm[["cohort"]] |>
+                     dplyr::collect() |>
+                     dplyr::arrange(.data$subject_id) |>
                      dplyr::pull("cci"),
                    c(5, 24, 13, 0))
 
@@ -96,8 +103,9 @@ test_that("updated CCI works", {
                                             categories = NULL))
 
   expect_identical(cdm[["cohort"]] |>
+                     dplyr::collect() |>
+                     dplyr::arrange(.data$subject_id) |>
                      dplyr::pull("cci_aa"),
                    c(7, 25, 13, 0))
 
-  CDMConnector::cdmDisconnect(cdm)
 })
