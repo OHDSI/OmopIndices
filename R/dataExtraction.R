@@ -331,16 +331,14 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
     index, comp, conceptSet, NULL, inObservation,
     measurement = TRUE
   )
+  if (!is.null(comp$unit_concept_id)) {
+    x <- x |>
+      dplyr::filter(.data$unit_concept_id %in% !!conceptSet[[comp$unit_concept_id]])
+  }
 
   if (identical(comp$score, "value")) {
     x <- x |>
       dplyr::filter(!is.na(.data$value_as_number))
-    if (!is.null(comp$unit_concept_id)) {
-      x <- x |>
-        dplyr::filter(
-          .data$unit_concept_id %in% !!conceptSet[[comp$unit_concept_id]]
-        )
-    }
     x <- x |>
       dplyr::group_by(.data$person_id, .data$index_date) |>
       dplyr::filter(.data$event_date == max(.data$event_date, na.rm = TRUE))
@@ -403,14 +401,14 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
 
   # extract measurements
   x <- getConceptEpisodes(subset, comp, conceptSet, scoreTable = NULL, measurement = TRUE)
+  if (!is.null(comp$unit_concept_id)) {
+    x <- x |>
+      dplyr::filter(.data$unit_concept_id %in% !!conceptSet[[comp$unit_concept_id]])
+  }
 
   if (identical(comp$score, "value")) {
     x <- x |>
       dplyr::filter(!is.na(.data$value_as_number))
-    if (!is.null(comp$unit_concept_id)) {
-      x <- x |>
-        dplyr::filter(.data$unit_concept_id %in% !!conceptSet[[comp$unit_concept_id]])
-    }
   } else {
     x <- x |>
       filterMeasurementUnits(comp$values, conceptSet)

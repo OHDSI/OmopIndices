@@ -83,7 +83,8 @@
 # outside observation regardless.
 # For raw values, tie = "max" (default) or "min" selects among values on the
 #   latest eligible date. For scored measurements, the first matching band wins.
-# unit_concept_id = optional codelist name for accepted units when score = "value".
+# unit_concept_id = optional codelist name for accepted units, applied before
+#   selecting a record. For scored measurements, band units also apply.
 # values* = scoring bands (omit when score = "value"), each with:
 #   label* = unique band name.
 #   value_as_number = inclusive numeric range.

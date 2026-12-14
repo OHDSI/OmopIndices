@@ -94,6 +94,31 @@ test_that("measurement definitions select and score eligible records", {
   )
   expect_equal(scores(definition), c(2, 0, 1, 1, 1, 0, 2, 0, 0))
 
+  # Root units filter records before selecting the latest date for scored values.
+  definition[[1]]$unit_concept_id <- "common_units"
+  expect_equal(scores(definition), c(1, 0, 1, 1, 1, 0, 2, 0, 0))
+  missingUnits <- definition
+  missingUnits[[1]]$unit_concept_id <- "missing_units"
+  expect_error(scores(missingUnits), "missing_units.*not found")
+
+  # An ineligible later record does not end an eligible measurement episode.
+  comp <- definition[[1]]
+  comp$tmp_name <- omopgenerics::uniqueTableName()
+  episodes <- getMeasurementEpisodes(
+    cdm$person, comp, omopgenerics::newCodelist(conceptSet), getScoreTable(definition)
+  ) |>
+    dplyr::filter(.data$person_id == 1L) |>
+    dplyr::collect()
+  expect_equal(episodes$score, 1)
+  expect_equal(episodes$start_date, start)
+  expect_equal(episodes$end_date, start + 10)
+  omopgenerics::dropSourceTable(cdm = cdm, name = comp$tmp_name)
+
+  # Root and band units both apply.
+  definition[[1]]$values[[2]]$unit_concept_id <- "other_units"
+  expect_equal(scores(definition), c(1, 0, 1, 1, 1, 0, 0, 0, 0))
+  definition[[1]]$unit_concept_id <- NULL
+
   # Units apply to each band as well as determining eligible records.
   definition[[1]]$values[[1]]$unit_concept_id <- "common_units"
   definition[[1]]$values[[2]]$unit_concept_id <- "other_units"
