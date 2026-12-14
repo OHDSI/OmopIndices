@@ -418,8 +418,8 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
   # join with scores
   nm2 <- omopgenerics::uniqueTableName()
   scoreTable <- scoreTable |>
-    dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label"))
-
+    dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label")) |>
+    addDbIndex("concept_set", "key")
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm2, table = scoreTable)
   x <- x |>
     dplyr::inner_join(cdm[[nm2]], by = "concept_set") |>
