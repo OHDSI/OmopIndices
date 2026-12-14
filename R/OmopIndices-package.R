@@ -9,5 +9,6 @@ utils::globalVariables(c("x", "y"))
 #' @importFrom rlang :=
 #' @importFrom rlang .data
 #' @importFrom rlang .env
+#' @importFrom rlang %||%
 ## usethis namespace: end
 NULL

@@ -2,13 +2,17 @@
 #' Add the hospital frailty risk score as defined in
 #' Gilbert et al. (2018) (\doi{10.1016/S0140-6736(18)30668-8})
 #'
+#' Default categories are low (less than 5), intermediate (5 to 15), and high
+#' (greater than 15). The intermediate interval is evaluated first so that
+#' scores of 5 and 15 are classified as intermediate.
+#'
 #' @inheritParams xDoc
 #' @inheritParams indexDateDoc
-#' @inheritParams windowDoc
 #' @param conceptSet
 #' `r documentationConceptSet(getNeededConcepts(indexDefinitions$hospital_frailty_risk_score))`
 #' @inheritParams categoriesDoc
 #' @inheritParams nameStyleDoc
+#' @inheritParams inObservationDoc
 #' @inheritParams nameDoc
 #'
 #' @returns The table `x` with a new column containing the Hospital Frailty Risk
@@ -41,21 +45,21 @@ addHospitalFrailtyRiskScore <- function(x,
                                         indexDate = "cohort_start_date",
                                         conceptSet = getIndexCodelist("hospital_frailty_risk_score"),
                                         categories = list(
-                                          "low" = c(0, 5),
                                           "intermediate" = c(5, 15),
+                                          "low" = c(0, 5),
                                           "high" = c(15, Inf)
                                         ),
-                                        window = NULL,
                                         nameStyle = "hfrs",
+                                        inObservation = TRUE,
                                         name = tableName(x)) {
   addIndex(
     x = x,
     definition = indexDefinitions[["hospital_frailty_risk_score"]],
     indexDate = indexDate,
-    window = window,
     conceptSet = conceptSet,
     categories = categories,
     nameStyle = nameStyle,
+    inObservation = inObservation,
     name = name
   )
 }

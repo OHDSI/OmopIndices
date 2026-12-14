@@ -17,17 +17,6 @@ NULL
 #' @keywords internal
 NULL
 
-#' Helper for consistent documentation of `window` argument
-#'
-#' @param window `NULL` to use the windows defined by the index components, or
-#' a numeric vector of length two, `c(min, max)`, to override the component
-#' windows in days relative to `indexDate`. Use `-Inf` or `Inf` for an
-#' unbounded lower or upper limit.
-#'
-#' @name windowDoc
-#' @keywords internal
-NULL
-
 documentationWindow <- function(fun) {
   paste0(
     "A numeric vector of length two, `c(min, max)`, defining the window for `",
@@ -65,9 +54,10 @@ NULL
 #' Helper for consistent documentation of `categories` argument
 #'
 #' @param categories A named list of numeric vectors, each containing the lower
-#' and upper bounds of a score interval. An additional column with the suffix
-#' `_categories` is added. Intervals are
-#' evaluated in the order supplied, and missing scores are labelled `missing`.
+#' and upper bounds of a score interval. Both bounds are included. An additional
+#' column with the suffix `_categories` is added. Intervals are evaluated in
+#' the order supplied, and the first matching interval is used. Missing scores
+#' are labelled `missing`.
 #'
 #' @name categoriesDoc
 #' @keywords internal
@@ -75,8 +65,9 @@ NULL
 
 #' Helper for consistent documentation of `inObservation` argument
 #'
-#' @param inObservation Logical; whether to restrict records to the person's
-#' observation period.
+#' @param inObservation Logical; whether to restrict records to the observation
+#' period containing the index date. The index is missing when the index date is
+#' outside observation, regardless of this setting.
 #'
 #' @name inObservationDoc
 #' @keywords internal
@@ -104,8 +95,8 @@ indexOptions <- function() {
 #'
 #' @param cdm A `cdm_reference` object.
 #' @param categories A named list of numeric vectors, each containing the lower
-#' and upper bounds of a score interval. Upper and lower bounds are both
-#' included. The name will be used to name the resultant cohort.
+#' and upper bounds of a score interval. Both bounds are included, and the first
+#' matching interval is used. The name will be used to name the resultant cohort.
 #' @param name Name of the new cohort table created in the cdm object.
 #' @param subsetCohort A character refering to a cohort table containing
 #' individuals for whom cohorts will be generated. Only individuals in this

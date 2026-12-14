@@ -208,7 +208,7 @@ test_that("polypharmacy cohort intervals stay within observation periods", {
   )
   expected <- dplyr::tibble(
     subject_id = c(1L, 1L, 2L, 2L, 3L, 4L, 5L),
-    cohort_definition_id = c(1L, 2L, 2L, 2L, 1L, 1L, 1L),
+    cohort_definition_id = c(1L, 2L, 2L, 1L, 1L, 1L, 1L),
     cohort_start_date = start + c(0, 5, 0, 20, 0, 0, 0),
     cohort_end_date = start + c(4, 10, 10, 30, 10, 10, 10)
   )

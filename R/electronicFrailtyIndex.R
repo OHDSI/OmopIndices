@@ -5,11 +5,11 @@
 #'
 #' @inheritParams xDoc
 #' @inheritParams indexDateDoc
-#' @inheritParams windowDoc
 #' @param conceptSet
 #' `r documentationConceptSet(getNeededConcepts(indexDefinitions$electronic_frailty_index))`
 #' @inheritParams categoriesDoc
 #' @inheritParams nameStyleDoc
+#' @inheritParams inObservationDoc
 #' @inheritParams nameDoc
 #'
 #' @returns The table `x` with a new column containing the Electronic Frailty
@@ -95,17 +95,17 @@ addElectronicFrailtyIndex <- function(x,
                                         "moderate" = c(0.24, 0.36),
                                         "severe" = c(0.36, 1)
                                       ),
-                                      window = NULL,
                                       nameStyle = "efi",
+                                      inObservation = TRUE,
                                       name = tableName(x)) {
   addIndex(
     x = x,
     definition = indexDefinitions[["electronic_frailty_index"]],
     indexDate = indexDate,
-    window = window,
     conceptSet = conceptSet,
     categories = categories,
     nameStyle = nameStyle,
+    inObservation = inObservation,
     name = name
   )
 }

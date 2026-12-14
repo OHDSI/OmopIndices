@@ -8,11 +8,12 @@ exposed within a specified window}
 addPolypharmacy(
   x,
   indexDate = "cohort_start_date",
-  window = c(0, 0),
+  lookbackDays = 0,
   overlap = TRUE,
   group = "ingredient drug_era",
   categories = NULL,
   nameStyle = "polypharmacy",
+  inObservation = TRUE,
   name = tableName(x)
 )
 }
@@ -23,11 +24,12 @@ addPolypharmacy(
 \item{indexDate}{A character string naming the \code{Date} column in \code{x} that
 defines the index date.}
 
-\item{window}{A numeric vector of length two, \code{c(min, max)}, defining the window for \code{polypharmacy} in days relative to \code{indexDate}. Use \code{-Inf} or \code{Inf} for an unbounded lower or upper limit.}
+\item{lookbackDays}{Nonnegative number of days to look back from \code{indexDate},
+including both endpoints. The default, \code{0}, uses the index date.}
 
-\item{overlap}{Logical; if \code{TRUE}, count drug records that overlap in time.
-If \code{FALSE}, count drug records that occur within the window without
-requiring them to overlap one another.}
+\item{overlap}{Logical; if \code{TRUE}, count the maximum number of distinct drug
+groups active at the same time within the window. If \code{FALSE}, count distinct
+drug groups with records in the window, without requiring them to overlap.}
 
 \item{group}{Group at which drug records will be considered, it must be a
 choice between:
@@ -37,26 +39,27 @@ choice between:
 \item "ingredient drug_exposure" Records are grouped at ingredient level using
 the drug_exposure table.
 \item "ATC 1st", "ATC 2nd", "ATC 3rd", "ATC 4th", "ATC 5th" Records are grouped
-using different ATC groups levels. ATC codelists are retrieved using
-\code{CodelistGenerator::getATCCodes()}.
-\item Custom \code{conceptSet} a custom \code{codelist}, \code{codelist_with_details} or
-\code{concept_set_expression} concept set definition, \code{drug_concept_ids} not
-included in the conceptSet will be omitted.
+using the corresponding ATC level in the CDM vocabulary.
 }}
 
 \item{categories}{A named list of numeric vectors, each containing the lower
-and upper bounds of a score interval. An additional column with the suffix
-\verb{_categories} is added. Intervals are
-evaluated in the order supplied, and missing scores are labelled \code{missing}.}
+and upper bounds of a score interval. Both bounds are included. An additional
+column with the suffix \verb{_categories} is added. Intervals are evaluated in
+the order supplied, and the first matching interval is used. Missing scores
+are labelled \code{missing}.}
 
 \item{nameStyle}{A character string specifying the name of the new column.}
+
+\item{inObservation}{Logical; whether to restrict records to the observation
+period containing the index date. The index is missing when the index date is
+outside observation, regardless of this setting.}
 
 \item{name}{A character string specifying the name of the output table. If
 \code{NULL}, a temporary table is created.}
 }
 \value{
-The table \code{x} with a new column containing the maximum number of
-simultaneous ingredients in the window of interest.
+The table \code{x} with a new column containing the number of drug
+groups in the window of interest, using the selected overlap rule.
 }
 \description{
 Add the maximum number of ingredients to which an individual is simultaneously
@@ -78,7 +81,7 @@ cdm$cohort <- conceptCohort(
 )
 
 cdm$cohort |>
-  addPolypharmacy(window = c(-30, 0)) |>
+  addPolypharmacy(lookbackDays = 30) |>
   select(subject_id, cohort_start_date, polypharmacy) |>
   glimpse()
 }

@@ -21,11 +21,13 @@ test_that("addBMI selects and categorises BMI measurements", {
         period_type_concept_id = 0L
       ),
       measurement = dplyr::tibble(
-        measurement_id = 1:4,
-        person_id = c(1L, 1L, 1L, 2L),
+        measurement_id = 1:5,
+        person_id = c(1L, 1L, 1L, 2L, 1L),
         measurement_concept_id = 4245997L,
-        measurement_date = as.Date("2000-01-01") + c(1, 10, 20, -1),
-        value_as_number = c(30, 20, 25, 27),
+        measurement_date = as.Date("2000-01-01") + c(1, 10, 20, -1, 19),
+        value_as_number = c(30, 20, 25, 27, NA_real_),
+        value_as_concept_id = c(NA_integer_, NA_integer_, NA_integer_, NA_integer_, 1L),
+        unit_concept_id = 0L,
         measurement_type_concept_id = 0L
       ),
       concept = dplyr::tibble(
@@ -39,7 +41,14 @@ test_that("addBMI selects and categorises BMI measurements", {
         valid_start_date = rep(as.Date("2002-01-31"), length(bmi_concept_ids)),
         valid_end_date = rep(as.Date("2099-12-31"), length(bmi_concept_ids)),
         invalid_reason = rep(NA_character_, length(bmi_concept_ids))
-      )
+      ) |>
+        dplyr::add_row(
+          concept_id = 1L, concept_name = "Condition", domain_id = "Condition",
+          vocabulary_id = "SNOMED", concept_class_id = "Clinical Finding",
+          standard_concept = "S", concept_code = "1",
+          valid_start_date = as.Date("2002-01-31"),
+          valid_end_date = as.Date("2099-12-31"), invalid_reason = NA_character_
+        )
     ),
     cdmName = "test",
     cohortTables = list(
@@ -97,6 +106,23 @@ test_that("addBMI selects and categorises BMI measurements", {
     c(25, NA_real_, NA_real_)
   )
   expect_error(addBMI(cdm$cohort1, lookbackDays = -1), "lookbackDays")
+
+  # The lookback includes its boundary and ignores non-numeric measurements.
+  cdm$cohort_bmi_index <- cdm$cohort1 |>
+    dplyr::mutate(index_date = as.Date("2000-01-20")) |>
+    dplyr::compute(name = "cohort_bmi_index")
+  cdm$cohort_bmi_boundary <- cdm$cohort_bmi_index |>
+    addBMI(
+      conceptSet = bmi, indexDate = "index_date", lookbackDays = 9,
+      name = "cohort_bmi_boundary"
+    )
+  expect_equal(collect_bmi(cdm$cohort_bmi_boundary, "bmi"), c(20, NA_real_, NA_real_))
+  cdm$cohort_bmi_short <- cdm$cohort_bmi_index |>
+    addBMI(
+      conceptSet = bmi, indexDate = "index_date", lookbackDays = 8,
+      name = "cohort_bmi_short"
+    )
+  expect_equal(collect_bmi(cdm$cohort_bmi_short, "bmi"), c(NA_real_, NA_real_, NA_real_))
 
   cdm$cohort_bmi_outside_observation <- cdm$cohort1 |>
     addBMI(
@@ -157,5 +183,13 @@ test_that("addBMI selects and categorises BMI measurements", {
   expect_equal(
     collect_bmi(cdm$cohort_bmi_same_day, "bmi_same_day"),
     c(26, NA_real_, NA_real_)
+  )
+
+  # A concept outside the measurement and observation domains has no values.
+  cdm$cohort_bmi_no_measurements <- cdm$cohort1 |>
+    addBMI(conceptSet = list(bmi = 1L), name = "cohort_bmi_no_measurements")
+  expect_equal(
+    collect_bmi(cdm$cohort_bmi_no_measurements, "bmi"),
+    rep(NA_real_, 3)
   )
 })

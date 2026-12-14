@@ -8,7 +8,6 @@ export(addHospitalFrailtyRiskScore)
 export(addIndexOfMultipleDeprivation)
 export(addLocation)
 export(addPolypharmacy)
-export(addPolypharmacyCount)
 export(addSocioEconomicStatus)
 export(addTownsend)
 export(addUpdatedCharlsonIndex)
@@ -30,6 +29,7 @@ importFrom(omopgenerics,
   tableName
 )
 importFrom(rlang,
+  "%||%",
   ":=",
   .data,
   .env
