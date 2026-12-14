@@ -419,6 +419,7 @@ indexDefinitions$electronic_frailty_index <- c(
   )))
 
 ## Electronic Frailty Index 2 ----
+# TODO check alcohol
 indexDefinitions$electronic_frailty_index_2 <- list(
   list(
     type = "concept",
@@ -437,6 +438,117 @@ indexDefinitions$electronic_frailty_index_2 <- list(
       score = 0.018
     )),
     group = "activity_limitation"
+  ),
+  list(
+    type = "concept",
+    concept_set = "harmful_alcohol",
+    lookback_days = 5 * 365,
+    score = 0.027,
+    group = "alcohol"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "alcohol_intake",
+    lookback_days = 5 * 365,
+    unit_concept_id = "alcohol_units_per_week",
+    values = list(
+      list(
+        label = "weekly_harmful",
+        value_as_number = c(49, Inf),
+        score = 0.027
+      )
+    ),
+    group = "alcohol"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "alcohol_intake",
+    lookback_days = 5 * 365,
+    unit_concept_id = "alcohol_units_per_day",
+    values = list(
+      list(
+        label = "daily_harmful",
+        value_as_number = c(49, Inf),
+        score = 0.027
+      )
+    ),
+    group = "alcohol"
+  ),
+  list(
+    type = "concept",
+    concept_set = "previous_harmful_or_high_alcohol",
+    lookback_days = 5 * 365,
+    score = 0.162,
+    group = "alcohol"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "alcohol_intake",
+    lookback_days = 5 * 365,
+    unit_concept_id = "alcohol_units_per_week",
+    values = list(
+      list(
+        label = "weekly_high",
+        value_as_number = c(21, 48),
+        score = 0.162
+      )
+    ),
+    group = "alcohol"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "alcohol_intake",
+    lookback_days = 5 * 365,
+    unit_concept_id = "alcohol_units_per_day",
+    values = list(
+      list(
+        label = "daily_high",
+        value_as_number = c(21, 48),
+        score = 0.162
+      )
+    ),
+    group = "alcohol"
+  ),
+  list(
+    type = "concept",
+    concept_set = "zero_or_low_alcohol",
+    lookback_days = 5 * 365,
+    score = 0,
+    group = "alcohol"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "alcohol_intake",
+    lookback_days = 5 * 365,
+    unit_concept_id = "alcohol_units_per_week",
+    values = list(
+      list(
+        label = "weekly_zero_or_low",
+        value_as_number = c(0, 20),
+        score = 0
+      )
+    ),
+    group = "alcohol"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "alcohol_intake",
+    lookback_days = 5 * 365,
+    unit_concept_id = "alcohol_units_per_day",
+    values = list(
+      list(
+        label = "daily_zero_or_low",
+        value_as_number = c(0, 20),
+        score = 0
+      )
+    ),
+    group = "alcohol"
+  ),
+  list(
+    type = "baseline",
+    label = "alcohol_missing",
+    score = 0.016,
+    group = "alcohol"
   ),
   list(
     type = "concept",
@@ -759,6 +871,13 @@ indexDefinitions$electronic_frailty_index_2 <- list(
       score = 0.026
     )),
     group = "skin_ulcer"
+  ),
+  list(
+    type = "concept",
+    concept_set = "current_smoker",
+    lookback_days = 5 * 365,
+    score = 0.012,
+    group = "smoke"
   ),
   list(
     type = "concept",
