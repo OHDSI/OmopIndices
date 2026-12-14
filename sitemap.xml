@@ -27,8 +27,11 @@
 <url><loc>https://OHDSI.github.io/OmopIndices/reference/index.html</loc></url>
 <url><loc>https://OHDSI.github.io/OmopIndices/reference/indexDateDoc.html</loc></url>
 <url><loc>https://OHDSI.github.io/OmopIndices/reference/indexDoc.html</loc></url>
+<url><loc>https://OHDSI.github.io/OmopIndices/reference/lookbackDaysAddDoc.html</loc></url>
+<url><loc>https://OHDSI.github.io/OmopIndices/reference/lookbackDaysCohortDoc.html</loc></url>
 <url><loc>https://OHDSI.github.io/OmopIndices/reference/nameDoc.html</loc></url>
 <url><loc>https://OHDSI.github.io/OmopIndices/reference/nameStyleDoc.html</loc></url>
+<url><loc>https://OHDSI.github.io/OmopIndices/reference/polypharmacyCohort.html</loc></url>
 <url><loc>https://OHDSI.github.io/OmopIndices/reference/reexports.html</loc></url>
 <url><loc>https://OHDSI.github.io/OmopIndices/reference/updatedCharlsonCohort.html</loc></url>
 <url><loc>https://OHDSI.github.io/OmopIndices/reference/xDoc.html</loc></url>
