@@ -83,14 +83,16 @@ including both endpoints. The default, <code>Inf</code>, uses all prior measurem
 
 <dt id="arg-categories">categories<a class="anchor" aria-label="anchor" href="#arg-categories"></a></dt>
 <dd><p>A named list of numeric vectors, each containing the lower
-and upper bounds of a BMI interval. An additional column named by appending
+and upper bounds of a BMI interval. Both bounds are included, and the first
+matching interval is used. An additional column named by appending
 <code>_categories</code> to <code>nameStyle</code> is added, and missing BMI values are labelled
 <code>missing</code>.</p></dd>
 
 
 <dt id="arg-inobservation">inObservation<a class="anchor" aria-label="anchor" href="#arg-inobservation"></a></dt>
-<dd><p>Logical; whether to restrict records to the person's
-observation period.</p></dd>
+<dd><p>Logical; whether to restrict records to the observation
+period containing the index date. The index is missing when the index date is
+outside observation, regardless of this setting.</p></dd>
 
 
 <dt id="arg-name">name<a class="anchor" aria-label="anchor" href="#arg-name"></a></dt>
@@ -128,7 +130,7 @@ value. When several values occur on that day, the maximum is used.</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Creating local <span style="color: #0000BB;">&lt;cdm_reference&gt;</span> object.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Inserting <span style="color: #0000BB;">&lt;cdm_reference&gt;</span> into <span style="color: #0000BB;">duckdb</span>.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> duckdb keeps downloaded extensions and secrets in a temporary directory:</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #0000BB;">ℹ</span> /tmp/RtmpeIzzqJ/duckdb</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #0000BB;">ℹ</span> /tmp/Rtmp5c8Bdq/duckdb</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> This is removed when the R session ends.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">•</span> Extensions are re-downloaded each session.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">•</span> Secrets are lost.</span>
@@ -156,11 +158,13 @@ value. When several values occur on that day, the maximum is used.</p>
 <span class="r-in"><span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/select.html" class="external-link">select</a></span><span class="op">(</span><span class="va">subject_id</span>, <span class="va">cohort_start_date</span>, <span class="va">bmi</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://pillar.r-lib.org/reference/glimpse.html" class="external-link">glimpse</a></span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>9 unique codelist concept IDs are not present in `cdm$concept`.</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #BBBB00;">!</span> 9 concepts ignored as they are not present in `concept` table or they have</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   unsupported domains.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Rows: ??</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Columns: 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $ subject_id        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> 57<span style="color: #949494;">, </span>80<span style="color: #949494;">, </span>86<span style="color: #949494;">, </span>144<span style="color: #949494;">, </span>144<span style="color: #949494;">, </span>222<span style="color: #949494;">, </span>394<span style="color: #949494;">, </span>578<span style="color: #949494;">, </span>578<span style="color: #949494;">, </span>764<span style="color: #949494;">, </span>776<span style="color: #949494;">, </span>…</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $ cohort_start_date <span style="color: #949494; font-style: italic;">&lt;date&gt;</span> 2003-05-21<span style="color: #949494;">, </span>1950-03-24<span style="color: #949494;">, </span>1954-08-13<span style="color: #949494;">, </span>1990-04-03<span style="color: #949494;">, </span>201…</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $ bmi               <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span>…</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $ subject_id        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> 6<span style="color: #949494;">, </span>16<span style="color: #949494;">, </span>42<span style="color: #949494;">, </span>18<span style="color: #949494;">, </span>35<span style="color: #949494;">, </span>40<span style="color: #949494;">, </span>53<span style="color: #949494;">, </span>9<span style="color: #949494;">, </span>2<span style="color: #949494;">, </span>49<span style="color: #949494;">, </span>11<span style="color: #949494;">, </span>61<span style="color: #949494;">, </span>32<span style="color: #949494;">, </span>43<span style="color: #949494;">,</span>…</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $ cohort_start_date <span style="color: #949494; font-style: italic;">&lt;date&gt;</span> 1997-04-26<span style="color: #949494;">, </span>1985-08-05<span style="color: #949494;">, </span>1960-02-29<span style="color: #949494;">, </span>2000-03-27<span style="color: #949494;">, </span>196…</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $ bmi               <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span><span style="color: #BB0000;">NA</span><span style="color: #949494;">, </span>…</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

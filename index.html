@@ -160,12 +160,12 @@
 </tr>
 </tbody>
 </table>
-<p>The index functions use OMOP concepts from the supplied <code>conceptSet</code> to find records in the requested window. By default, the package uses internal concept sets that can be inspected using <code><a href="reference/getIndexCodelist.html">getIndexCodelist()</a></code>. A concept set can also be supplied as a <code>codelist</code>, <code>codelist_with_details</code>, or <code>concept_set_expression</code> object.</p>
+<p>The index functions use OMOP concepts from the supplied <code>conceptSet</code> to find records within the lookback periods defined for each index. By default, the package uses internal concept sets that can be inspected using <code><a href="reference/getIndexCodelist.html">getIndexCodelist()</a></code>. A concept set can also be supplied as a <code>codelist</code>, <code>codelist_with_details</code>, or <code>concept_set_expression</code> object.</p>
 </div>
 <div class="section level2">
 <h2 id="examples">Examples<a class="anchor" aria-label="anchor" href="#examples"></a>
 </h2>
-<p>The examples below use the <em>GiBleed</em> database bundled with the <a href="https://ohdsi.github.io/omock/" class="external-link">omock</a> package. Each group starts from the same mock cohort, and the examples can be adapted to any compatible OMOP CDM table. For index-based measures, the default index date is <code>cohort_start_date</code>; use <code>indexDate</code> to select another <code>Date</code> column. Windows are expressed in days relative to the index date, so <code>c(-365, 0)</code> means the year before and including the index date.</p>
+<p>The examples below use the <em>GiBleed</em> database bundled with the <a href="https://ohdsi.github.io/omock/" class="external-link">omock</a> package. Each group starts from the same mock cohort, and the examples can be adapted to any compatible OMOP CDM table. For index-based measures, the default index date is <code>cohort_start_date</code>; use <code>indexDate</code> to select another <code>Date</code> column. For BMI and polypharmacy, <code>lookbackDays</code> sets the number of days before and including the index date.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ohdsi.github.io/omock/" class="external-link">omock</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://r.duckdb.org/" class="external-link">duckdb</a></span><span class="op">)</span></span>
@@ -192,8 +192,8 @@
 <span>  <span class="fu"><a href="reference/addElectronicFrailtyIndex.html">addElectronicFrailtyIndex</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="reference/addHospitalFrailtyRiskScore.html">addHospitalFrailtyRiskScore</a></span><span class="op">(</span></span>
 <span>    categories <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
-<span>      low <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">5</span><span class="op">)</span>,</span>
 <span>      intermediate <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">5</span>, <span class="fl">15</span><span class="op">)</span>,</span>
+<span>      low <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">5</span><span class="op">)</span>,</span>
 <span>      high <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">15</span>, <span class="cn">Inf</span><span class="op">)</span></span>
 <span>    <span class="op">)</span></span>
 <span>  <span class="op">)</span></span>
@@ -232,7 +232,7 @@
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">clinical</span> <span class="op">&lt;-</span> <span class="va">cdm</span><span class="op">$</span><span class="va">cohort</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="reference/addBMI.html">addBMI</a></span><span class="op">(</span>lookbackDays <span class="op">=</span> <span class="fl">365</span><span class="op">)</span> <span class="op">|&gt;</span></span>
-<span>  <span class="fu"><a href="reference/addPolypharmacy.html">addPolypharmacy</a></span><span class="op">(</span>window <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">30</span>, <span class="fl">0</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="reference/addPolypharmacy.html">addPolypharmacy</a></span><span class="op">(</span>lookbackDays <span class="op">=</span> <span class="fl">30</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">clinical</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/select.html" class="external-link">select</a></span><span class="op">(</span><span class="va">subject_id</span>, <span class="va">cohort_start_date</span>, <span class="va">bmi</span>, <span class="va">polypharmacy</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -294,7 +294,7 @@
 <span><span class="co">#&gt; $ townsend              &lt;chr&gt; "Missing", "Missing", "Missing", "Missing", "Mis…</span></span>
 <span><span class="co">#&gt; $ imd                   &lt;chr&gt; "Missing", "Missing", "Missing", "Missing", "Mis…</span></span>
 <span><span class="co">#&gt; $ socio_economic_status &lt;chr&gt; "Missing", "Missing", "Missing", "Missing", "Mis…</span></span></code></pre></div>
-<p>The default codelists and output names are suitable for exploratory use, but for a reproducible analysis you should specify the concept set, date window, selection order, and output name required by the study protocol.</p>
+<p>The default codelists and output names are suitable for exploratory use, but for a reproducible analysis you should check the concept set, lookback period, selection order, and output name against the study protocol.</p>
 </div>
 </div>
 <div class="section level2">

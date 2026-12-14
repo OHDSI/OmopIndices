@@ -47,9 +47,10 @@
 
 <dl><dt id="arg-categories">categories<a class="anchor" aria-label="anchor" href="#arg-categories"></a></dt>
 <dd><p>A named list of numeric vectors, each containing the lower
-and upper bounds of a score interval. An additional column with the suffix
-<code>_categories</code> is added. Intervals are
-evaluated in the order supplied, and missing scores are labelled <code>missing</code>.</p></dd>
+and upper bounds of a score interval. Both bounds are included. An additional
+column with the suffix <code>_categories</code> is added. Intervals are evaluated in
+the order supplied, and the first matching interval is used. Missing scores
+are labelled <code>missing</code>.</p></dd>
 
 </dl></div>
 

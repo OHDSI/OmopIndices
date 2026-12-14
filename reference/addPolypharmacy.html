@@ -48,11 +48,12 @@ exposed within a specified window</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">addPolypharmacy</span><span class="op">(</span></span>
 <span>  <span class="va">x</span>,</span>
 <span>  indexDate <span class="op">=</span> <span class="st">"cohort_start_date"</span>,</span>
-<span>  window <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>, <span class="fl">0</span><span class="op">)</span>,</span>
+<span>  lookbackDays <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>  overlap <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  group <span class="op">=</span> <span class="st">"ingredient drug_era"</span>,</span>
 <span>  categories <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  nameStyle <span class="op">=</span> <span class="st">"polypharmacy"</span>,</span>
+<span>  inObservation <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  name <span class="op">=</span> <span class="fu"><a href="https://darwin-eu.github.io/omopgenerics/reference/tableName.html" class="external-link">tableName</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -71,14 +72,15 @@ exposed within a specified window</p>
 defines the index date.</p></dd>
 
 
-<dt id="arg-window">window<a class="anchor" aria-label="anchor" href="#arg-window"></a></dt>
-<dd><p>A numeric vector of length two, <code>c(min, max)</code>, defining the window for <code>polypharmacy</code> in days relative to <code>indexDate</code>. Use <code>-Inf</code> or <code>Inf</code> for an unbounded lower or upper limit.</p></dd>
+<dt id="arg-lookbackdays">lookbackDays<a class="anchor" aria-label="anchor" href="#arg-lookbackdays"></a></dt>
+<dd><p>Nonnegative number of days to look back from <code>indexDate</code>,
+including both endpoints. The default, <code>0</code>, uses the index date.</p></dd>
 
 
 <dt id="arg-overlap">overlap<a class="anchor" aria-label="anchor" href="#arg-overlap"></a></dt>
-<dd><p>Logical; if <code>TRUE</code>, count drug records that overlap in time.
-If <code>FALSE</code>, count drug records that occur within the window without
-requiring them to overlap one another.</p></dd>
+<dd><p>Logical; if <code>TRUE</code>, count the maximum number of distinct drug
+groups active at the same time within the window. If <code>FALSE</code>, count distinct
+drug groups with records in the window, without requiring them to overlap.</p></dd>
 
 
 <dt id="arg-group">group<a class="anchor" aria-label="anchor" href="#arg-group"></a></dt>
@@ -88,23 +90,26 @@ choice between:</p><ul><li><p>"concept_id" Records are not grouped, each drug_co
 <li><p>"ingredient drug_exposure" Records are grouped at ingredient level using
 the drug_exposure table.</p></li>
 <li><p>"ATC 1st", "ATC 2nd", "ATC 3rd", "ATC 4th", "ATC 5th" Records are grouped
-using different ATC groups levels. ATC codelists are retrieved using
-<code><a href="https://darwin-eu.github.io/CodelistGenerator/reference/getATCCodes.html" class="external-link">CodelistGenerator::getATCCodes()</a></code>.</p></li>
-<li><p>Custom <code>conceptSet</code> a custom <code>codelist</code>, <code>codelist_with_details</code> or
-<code>concept_set_expression</code> concept set definition, <code>drug_concept_ids</code> not
-included in the conceptSet will be omitted.</p></li>
+using the corresponding ATC level in the CDM vocabulary.</p></li>
 </ul></dd>
 
 
 <dt id="arg-categories">categories<a class="anchor" aria-label="anchor" href="#arg-categories"></a></dt>
 <dd><p>A named list of numeric vectors, each containing the lower
-and upper bounds of a score interval. An additional column with the suffix
-<code>_categories</code> is added. Intervals are
-evaluated in the order supplied, and missing scores are labelled <code>missing</code>.</p></dd>
+and upper bounds of a score interval. Both bounds are included. An additional
+column with the suffix <code>_categories</code> is added. Intervals are evaluated in
+the order supplied, and the first matching interval is used. Missing scores
+are labelled <code>missing</code>.</p></dd>
 
 
 <dt id="arg-namestyle">nameStyle<a class="anchor" aria-label="anchor" href="#arg-namestyle"></a></dt>
 <dd><p>A character string specifying the name of the new column.</p></dd>
+
+
+<dt id="arg-inobservation">inObservation<a class="anchor" aria-label="anchor" href="#arg-inobservation"></a></dt>
+<dd><p>Logical; whether to restrict records to the observation
+period containing the index date. The index is missing when the index date is
+outside observation, regardless of this setting.</p></dd>
 
 
 <dt id="arg-name">name<a class="anchor" aria-label="anchor" href="#arg-name"></a></dt>
@@ -114,8 +119,8 @@ evaluated in the order supplied, and missing scores are labelled <code>missing</
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>The table <code>x</code> with a new column containing the maximum number of
-simultaneous ingredients in the window of interest.</p>
+    <p>The table <code>x</code> with a new column containing the number of drug
+groups in the window of interest, using the selected overlap rule.</p>
     </div>
 
     <div class="section level2">
@@ -133,7 +138,7 @@ simultaneous ingredients in the window of interest.</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Creating local <span style="color: #0000BB;">&lt;cdm_reference&gt;</span> object.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Inserting <span style="color: #0000BB;">&lt;cdm_reference&gt;</span> into <span style="color: #0000BB;">duckdb</span>.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> duckdb keeps downloaded extensions and secrets in a temporary directory:</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #0000BB;">ℹ</span> /tmp/RtmpeIzzqJ/duckdb</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #0000BB;">ℹ</span> /tmp/Rtmp5c8Bdq/duckdb</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> This is removed when the R session ends.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">•</span> Extensions are re-downloaded each session.</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">•</span> Secrets are lost.</span>
@@ -154,15 +159,17 @@ simultaneous ingredients in the window of interest.</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #00BB00;">✔</span> Cohort <span style="font-weight: bold;">cohort</span> created.</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">cdm</span><span class="op">$</span><span class="va">cohort</span> <span class="op">|&gt;</span></span></span>
-<span class="r-in"><span>  <span class="fu">addPolypharmacy</span><span class="op">(</span>window <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">30</span>, <span class="fl">0</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu">addPolypharmacy</span><span class="op">(</span>lookbackDays <span class="op">=</span> <span class="fl">30</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/select.html" class="external-link">select</a></span><span class="op">(</span><span class="va">subject_id</span>, <span class="va">cohort_start_date</span>, <span class="va">polypharmacy</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://pillar.r-lib.org/reference/glimpse.html" class="external-link">glimpse</a></span><span class="op">(</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #BBBB00;">!</span> Overwritting window settings.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Missing values are always removed in SQL aggregation functions.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> Use `na.rm = TRUE` to silence this warning</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #555555;">This warning is displayed once every 8 hours.</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Rows: ??</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Columns: 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $ subject_id        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> 57<span style="color: #949494;">, </span>86<span style="color: #949494;">, </span>86<span style="color: #949494;">, </span>144<span style="color: #949494;">, </span>250<span style="color: #949494;">, </span>380<span style="color: #949494;">, </span>390<span style="color: #949494;">, </span>390<span style="color: #949494;">, </span>406<span style="color: #949494;">, </span>406<span style="color: #949494;">, </span>502<span style="color: #949494;">, </span>…</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $ cohort_start_date <span style="color: #949494; font-style: italic;">&lt;date&gt;</span> 1970-12-07<span style="color: #949494;">, </span>1952-04-12<span style="color: #949494;">, </span>2013-12-18<span style="color: #949494;">, </span>1987-01-22<span style="color: #949494;">, </span>198…</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $ polypharmacy      <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> 0<span style="color: #949494;">, </span>1<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>2<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>3<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>2<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>1…</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $ subject_id        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> 144<span style="color: #949494;">, </span>297<span style="color: #949494;">, </span>390<span style="color: #949494;">, </span>390<span style="color: #949494;">, </span>394<span style="color: #949494;">, </span>406<span style="color: #949494;">, </span>406<span style="color: #949494;">, </span>406<span style="color: #949494;">, </span>578<span style="color: #949494;">, </span>578<span style="color: #949494;">, </span>57…</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $ cohort_start_date <span style="color: #949494; font-style: italic;">&lt;date&gt;</span> 1986-01-28<span style="color: #949494;">, </span>2018-11-26<span style="color: #949494;">, </span>2003-11-22<span style="color: #949494;">, </span>2017-09-30<span style="color: #949494;">, </span>199…</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $ polypharmacy      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> 2<span style="color: #949494;">, </span>2<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>2<span style="color: #949494;">, </span>1<span style="color: #949494;">, </span>2<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>2<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>2<span style="color: #949494;">, </span>0<span style="color: #949494;">, </span>4…</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
