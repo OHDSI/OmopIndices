@@ -224,7 +224,6 @@ addSocioEconomicStatusFrom <- function(x,
       dplyr::select(dplyr::all_of(sel)) |>
       dplyr::filter(!is.na(.data[[nameStyle]])) |>
       dplyr::inner_join(xs, by = "person_id") |>
-      dplyr::compute(name = nm2) |>
       # subset by window and order
       dplyr::mutate(!!col := clock::date_count_between(
         start = .data[[indexDate]],
@@ -233,11 +232,9 @@ addSocioEconomicStatusFrom <- function(x,
       )) |>
       filterWindow(col, window) |>
       filterOrder(col, order, indexDate) |>
-      dplyr::compute(name = nm2) |>
       # remove duplicates
       dplyr::group_by(.data$person_id, .data[[indexDate]]) |>
       dplyr::filter(dplyr::n() == 1) |>
-      dplyr::compute(name = nm2) |>
       # group records
       groupRecords(fr, nameStyle) |>
       dplyr::compute(name = nm2)
