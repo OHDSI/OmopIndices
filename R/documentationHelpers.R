@@ -17,6 +17,26 @@ NULL
 #' @keywords internal
 NULL
 
+#' Helper for consistent documentation of `lookbackDays` in add functions
+#'
+#' @param lookbackDays Nonnegative number of days to look back from `indexDate`,
+#' including both endpoints. Use `0` for the index date only or `Inf` for an
+#' unbounded lookback.
+#'
+#' @name lookbackDaysAddDoc
+#' @keywords internal
+NULL
+
+#' Helper for consistent documentation of `lookbackDays` in cohort functions
+#'
+#' @param lookbackDays Nonnegative number of days to look back from each day
+#' being evaluated within observation, including both endpoints. Use `0` for
+#' that day only or `Inf` for an unbounded lookback.
+#'
+#' @name lookbackDaysCohortDoc
+#' @keywords internal
+NULL
+
 documentationWindow <- function(fun) {
   paste0(
     "A numeric vector of length two, `c(min, max)`, defining the window for `",

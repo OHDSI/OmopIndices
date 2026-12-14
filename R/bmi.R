@@ -1,10 +1,11 @@
 
 #' Add Body Mass Index measurement
 #'
+#' The lookback defaults to `Inf`.
+#'
 #' @inheritParams xDoc
 #' @inheritParams indexDateDoc
-#' @param lookbackDays Nonnegative number of days to look back from `indexDate`,
-#' including both endpoints. The default, `Inf`, uses all prior measurements.
+#' @inheritParams lookbackDaysAddDoc
 #' @param conceptSet `r documentationConceptSet("bmi")`
 #' @param categories A named list of numeric vectors, each containing the lower
 #' and upper bounds of a BMI interval. Both bounds are included, and the first

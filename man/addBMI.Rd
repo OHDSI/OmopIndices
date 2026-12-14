@@ -25,7 +25,8 @@ addBMI(
 defines the index date.}
 
 \item{lookbackDays}{Nonnegative number of days to look back from \code{indexDate},
-including both endpoints. The default, \code{Inf}, uses all prior measurements.}
+including both endpoints. Use \code{0} for the index date only or \code{Inf} for an
+unbounded lookback.}
 
 \item{nameStyle}{A character string specifying the name of the new column.}
 
@@ -47,7 +48,7 @@ The table \code{x} with a new column containing the latest eligible BMI
 value. When several values occur on that day, the maximum is used.
 }
 \description{
-Add Body Mass Index measurement
+The lookback defaults to \code{Inf}.
 }
 \examples{
 \donttest{
