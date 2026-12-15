@@ -76,37 +76,47 @@ getScoreTable <- function(definition) {
       } else if (def$type %in% c("concept", "concept_with_requirements")) {
         dplyr::tibble(
           concept_set = def$concept_set,
-          group_name = def$group %||% defGroup,
-          score = def$score
+          group_name = def$group_name %||% defGroup,
+          score = def$score,
+          group_hierarchy = def$group_hierarchy %||% NA_integer_
         )
       } else if (def$type == "baseline") {
         dplyr::tibble(
           concept_set = def$label,
-          group_name = def$group %||% defGroup,
-          score = def$score
+          group_name = def$group_name %||% defGroup,
+          score = def$score,
+          group_hierarchy = def$group_hierarchy %||% NA_integer_
         )
       } else {
         def$values |>
           purrr::map(\(mg) {
             dplyr::tibble(
               concept_set = mg$label,
-              group_name = mg$group %||% def$group %||% defGroup,
-              score = mg$score
+              group_name = mg$group_name %||% def$group_name %||% defGroup,
+              score = mg$score,
+              group_hierarchy = mg$group_hierarchy %||% NA_integer_
             )
           }) |>
           dplyr::bind_rows()
       }
     }) |>
     dplyr::bind_rows()
-  scores <- dplyr::bind_rows(
-    dplyr::tibble(concept_set = character(), group_name = character(), score = numeric()),
-    scores
+  emptyScores <- dplyr::tibble(
+    concept_set = character(),
+    group_name = character(),
+    score = numeric(),
+    group_hierarchy = integer()
   )
+  if (ncol(scores) == 0) {
+    scores <- emptyScores
+  } else {
+    scores <- dplyr::union_all(emptyScores, scores)
+  }
   duplicatedNames <- unique(scores$concept_set[duplicated(scores$concept_set)])
   if (length(duplicatedNames) > 0) {
     cli::cli_abort(c(x = "Score-table names must be unique across the definition: {.val {duplicatedNames}}."))
   }
   scores |>
-    # add group_hierarchy
+    dplyr::arrange(.data$group_name, .data$group_hierarchy) |>
     dplyr::mutate(group_hierarchy = dplyr::row_number(), .by = "group_name")
 }

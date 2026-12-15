@@ -8,11 +8,13 @@
 #
 # SHARED RULES
 # - Components contribute independently and their scores are summed. Within
-#   each group = "name", only the FIRST ACTIVE component in definition order
-#   contributes. Earlier components take precedence regardless of their score;
-#   this is list order, not the order in which events occurred. If no component
-#   in a group is active, the group contributes zero. An active component with
-#   score zero still takes precedence over later components in its group.
+#   each group_name = "name", only the active component with the lowest hierarchy
+#   contributes. By default hierarchy follows definition order. Alternatively,
+#   set group_hierarchy on scored concepts, baselines, or bands. Lower values
+#   take precedence; unspecified values come last and ties follow definition
+#   order, regardless of score or the order in which events occurred. If no
+#   component in a group is active, the group contributes zero. An active
+#   component with score zero still takes precedence over later components in its group.
 #   For example, define diabetes with complications before diabetes without
 #   complications to select its score when both are active. Put the preferred
 #   liver and cancer components first in their respective groups as well.
@@ -34,7 +36,7 @@
 # concept_set* = name of the codelist identifying qualifying events.
 # score* = numeric contribution, e.g. "1L" or "0.15".
 # lookback_days* = nonnegative days, or Inf.
-# group = optional scoring group; the first active component in the group wins.
+# group_name = optional scoring group; the active component with lowest hierarchy wins.
 # Each qualifying event contributes once while active; repeated diagnoses do
 # not add points. With lookback_days = 730, an event on day d is active through
 # d + 730 inclusive. With Inf, the component persists without expiry.
@@ -98,8 +100,8 @@
 #
 # **baseline**
 # type* = "baseline"
-# label*, score*, group* = a fallback contribution for each observation period.
-# Place it after the other components in its group.
+# label*, score*, group_name* = a fallback contribution for each observation period.
+# Place it after the other components in its group, or give it a lower priority.
 #
 # Utility functions:
 #   getComponents(definition)       -- input extraction for addIndex
@@ -166,28 +168,28 @@ indexDefinitions$charlson <- list(
     concept_set = "moderate_or_severe_liver_disease",
     lookback_days = Inf,
     score = 3L,
-    group = "liver"
+    group_name = "liver"
   ),
   list(
     type = "concept",
     concept_set = "mild_liver_disease",
     lookback_days = Inf,
     score = 1L,
-    group = "liver"
+    group_name = "liver"
   ),
   list(
     type = "concept",
     concept_set = "diabetes_with_complication",
     lookback_days = Inf,
     score = 2L,
-    group = "diabetes"
+    group_name = "diabetes"
   ),
   list(
     type = "concept",
     concept_set = "diabetes_without_complication",
     lookback_days = Inf,
     score = 1L,
-    group = "diabetes"
+    group_name = "diabetes"
   ),
   list(
     type = "concept",
@@ -206,14 +208,14 @@ indexDefinitions$charlson <- list(
     concept_set = "metastatic_solid_tumor",
     lookback_days = Inf,
     score = 6L,
-    group = "cancer"
+    group_name = "cancer"
   ),
   list(
     type = "concept",
     concept_set = "any_malignancy",
     lookback_days = Inf,
     score = 2L,
-    group = "cancer"
+    group_name = "cancer"
   ),
   list(
     type = "concept",
@@ -287,14 +289,14 @@ indexDefinitions$updated_charlson <- list(
     concept_set = "moderate_or_severe_liver_disease",
     lookback_days = Inf,
     score = 4L,
-    group = "liver"
+    group_name = "liver"
   ),
   list(
     type = "concept",
     concept_set = "mild_liver_disease",
     lookback_days = Inf,
     score = 2L,
-    group = "liver"
+    group_name = "liver"
   ),
   list(
     type = "concept",
@@ -319,14 +321,14 @@ indexDefinitions$updated_charlson <- list(
     concept_set = "metastatic_solid_tumor",
     lookback_days = Inf,
     score = 6L,
-    group = "cancer"
+    group_name = "cancer"
   ),
   list(
     type = "concept",
     concept_set = "any_malignancy",
     lookback_days = Inf,
     score = 2L,
-    group = "cancer"
+    group_name = "cancer"
   ),
   list(
     type = "concept",
@@ -427,7 +429,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     concept_set = "activity_limitation",
     lookback_days = Inf,
     score = 0.018,
-    group = "activity_limitation"
+    group_name = "activity_limitation"
   ),
   list(
     type = "measurement",
@@ -438,125 +440,95 @@ indexDefinitions$electronic_frailty_index_2 <- list(
       value_as_number = c(0, 90),
       score = 0.018
     )),
-    group = "activity_limitation"
+    group_name = "activity_limitation"
   ),
   list(
     type = "concept",
     concept_set = "harmful_alcohol",
     lookback_days = 5 * 365,
     score = 0.027,
-    group = "alcohol"
+    group_name = "alcohol",
+    group_hierarchy = 1L
   ),
   list(
     type = "measurement",
     concept_set = "alcohol_intake",
     lookback_days = 5 * 365,
-    unit_concept_id = "alcohol_units_per_week",
     values = list(
       list(
         label = "weekly_harmful",
         value_as_number = c(49, Inf),
-        score = 0.027
-      )
-    ),
-    group = "alcohol"
-  ),
-  list(
-    type = "measurement",
-    concept_set = "alcohol_intake",
-    lookback_days = 5 * 365,
-    unit_concept_id = "alcohol_units_per_day",
-    values = list(
+        unit_concept_id = "alcohol_units_per_week",
+        score = 0.027,
+        group_hierarchy = 2L
+      ),
       list(
         label = "daily_harmful",
         value_as_number = c(49, Inf),
-        score = 0.027
+        unit_concept_id = "alcohol_units_per_day",
+        score = 0.027,
+        group_hierarchy = 3L
+      ),
+      list(
+        label = "weekly_high",
+        value_as_number = c(21, 48),
+        unit_concept_id = "alcohol_units_per_week",
+        score = 0.162,
+        group_hierarchy = 5L
+      ),
+      list(
+        label = "daily_high",
+        value_as_number = c(21, 48),
+        unit_concept_id = "alcohol_units_per_day",
+        score = 0.162,
+        group_hierarchy = 6L
+      ),
+      list(
+        label = "weekly_zero_or_low",
+        value_as_number = c(0, 20),
+        unit_concept_id = "alcohol_units_per_week",
+        score = 0,
+        group_hierarchy = 8L
+      ),
+      list(
+        label = "daily_zero_or_low",
+        value_as_number = c(0, 20),
+        unit_concept_id = "alcohol_units_per_day",
+        score = 0,
+        group_hierarchy = 9L
       )
     ),
-    group = "alcohol"
+    group_name = "alcohol"
   ),
   list(
     type = "concept",
     concept_set = "previous_harmful_or_high_alcohol",
     lookback_days = 5 * 365,
     score = 0.162,
-    group = "alcohol"
-  ),
-  list(
-    type = "measurement",
-    concept_set = "alcohol_intake",
-    lookback_days = 5 * 365,
-    unit_concept_id = "alcohol_units_per_week",
-    values = list(
-      list(
-        label = "weekly_high",
-        value_as_number = c(21, 48),
-        score = 0.162
-      )
-    ),
-    group = "alcohol"
-  ),
-  list(
-    type = "measurement",
-    concept_set = "alcohol_intake",
-    lookback_days = 5 * 365,
-    unit_concept_id = "alcohol_units_per_day",
-    values = list(
-      list(
-        label = "daily_high",
-        value_as_number = c(21, 48),
-        score = 0.162
-      )
-    ),
-    group = "alcohol"
+    group_name = "alcohol",
+    group_hierarchy = 4L
   ),
   list(
     type = "concept",
     concept_set = "zero_or_low_alcohol",
     lookback_days = 5 * 365,
     score = 0,
-    group = "alcohol"
-  ),
-  list(
-    type = "measurement",
-    concept_set = "alcohol_intake",
-    lookback_days = 5 * 365,
-    unit_concept_id = "alcohol_units_per_week",
-    values = list(
-      list(
-        label = "weekly_zero_or_low",
-        value_as_number = c(0, 20),
-        score = 0
-      )
-    ),
-    group = "alcohol"
-  ),
-  list(
-    type = "measurement",
-    concept_set = "alcohol_intake",
-    lookback_days = 5 * 365,
-    unit_concept_id = "alcohol_units_per_day",
-    values = list(
-      list(
-        label = "daily_zero_or_low",
-        value_as_number = c(0, 20),
-        score = 0
-      )
-    ),
-    group = "alcohol"
+    group_name = "alcohol",
+    group_hierarchy = 7L
   ),
   list(
     type = "baseline",
     label = "alcohol_missing",
     score = 0.016,
-    group = "alcohol"
+    group_name = "alcohol",
+    group_hierarchy = 10L
   ),
   list(
     type = "concept",
     concept_set = "atrial_fibrilation",
     lookback_days = Inf,
     score = 0.015,
-    group = "atrial_fibrilation"
+    group_name = "atrial_fibrilation"
   ),
   list(
     type = "concept_with_requirements",
@@ -564,7 +536,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     lookback_days = Inf,
     score = 0.015,
     require_age = c(55, Inf),
-    group = "atrial_fibrilation"
+    group_name = "atrial_fibrilation"
   ),
   list(
     type = "measurement",
@@ -575,14 +547,14 @@ indexDefinitions$electronic_frailty_index_2 <- list(
       value_as_number = c(1, Inf),
       score = 0.015
     )),
-    group = "atrial_fibrilation"
+    group_name = "atrial_fibrilation"
   ),
   list(
     type = "concept",
     concept_set = "underweight",
     lookback_days = Inf,
     score = 0.052,
-    group = "bmi"
+    group_name = "bmi"
   ),
   list(
     type = "measurement",
@@ -600,20 +572,20 @@ indexDefinitions$electronic_frailty_index_2 <- list(
         score = 0
       )
     ),
-    group = "bmi"
+    group_name = "bmi"
   ),
   list(
     type = "concept",
     concept_set = "not_underweight",
     lookback_days = Inf,
     score = 0,
-    group = "bmi"
+    group_name = "bmi"
   ),
   list(
     type = "baseline",
     label = "bmi_missing",
     score = 0.030,
-    group = "bmi"
+    group_name = "bmi"
   ),
   list(
     type = "concept",
@@ -626,7 +598,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     concept_set = "copd",
     lookback_days = Inf,
     score = 0.014,
-    group = "copd"
+    group_name = "copd"
   ),
   list(
     type = "measurement",
@@ -637,21 +609,21 @@ indexDefinitions$electronic_frailty_index_2 <- list(
       value_as_number = c(1, Inf),
       score = 0.014
     )),
-    group = "copd"
+    group_name = "copd"
   ),
   list(
     type = "concept",
     concept_set = "dementia",
     lookback_days = Inf,
     score = 0.049,
-    group = "cognition"
+    group_name = "cognition"
   ),
   list(
     type = "concept",
     concept_set = "cognitive_impairment",
     lookback_days = Inf,
     score = 0.013,
-    group = "cognition"
+    group_name = "cognition"
   ),
   list(
     type = "measurement",
@@ -662,7 +634,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
       value_as_number = c(8, Inf),
       score = 0.013
     )),
-    group = "cognition"
+    group_name = "cognition"
   ),
   list(
     type = "concept",
@@ -682,7 +654,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     lookback_days = Inf,
     score = 0.074,
     require_age = c(55, Inf),
-    group = "falls"
+    group_name = "falls"
   ),
   list(
     type = "concept_with_requirements",
@@ -690,7 +662,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     lookback_days = 5 * 365,
     score = 0.074,
     require_age = c(55, Inf),
-    group = "falls"
+    group_name = "falls"
   ),
   list(
     type = "measurement",
@@ -701,7 +673,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
       value_as_number = c(1, Inf),
       score = 0.074
     )),
-    group = "falls"
+    group_name = "falls"
   ),
   list(
     type = "concept_with_requirements",
@@ -728,7 +700,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     concept_set = "housebound_long",
     lookback_days = Inf,
     score = 0.039,
-    group = "housebound"
+    group_name = "housebound"
   ),
   list(
     type = "concept_with_requirements",
@@ -736,7 +708,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     lookback_days = 5 * 365,
     score = 0.039,
     require_age = c(55, Inf),
-    group = "housebound"
+    group_name = "housebound"
   ),
   list(
     type = "concept",
@@ -755,7 +727,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     concept_set = "memory_concerns",
     lookback_days = 5 * 365,
     score = 0.014,
-    group = "cognition"
+    group_name = "cognition"
   ),
   list(
     type = "concept",
@@ -792,7 +764,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     concept_set = "peripheral_vascular",
     lookback_days = Inf,
     score = 0.003,
-    group = "peripheral_vascular"
+    group_name = "peripheral_vascular"
   ),
   list(
     type = "measurement",
@@ -803,7 +775,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
       value_as_number = c(0, 0.9499),
       score = 0.003
     )),
-    group = "peripheral_vascular"
+    group_name = "peripheral_vascular"
   ),
   list(
     type = "polypharmacy",
@@ -834,14 +806,14 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     concept_set = "respiratory_disease_long",
     lookback_days = Inf,
     score = 0.001,
-    group = "respiratory_disease"
+    group_name = "respiratory_disease"
   ),
   list(
     type = "concept",
     concept_set = "respiratory_disease_short",
     lookback_days = 5 * 365,
     score = 0.001,
-    group = "respiratory_disease"
+    group_name = "respiratory_disease"
   ),
   list(
     type = "concept",
@@ -860,7 +832,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     concept_set = "skin_ulcer",
     lookback_days = Inf,
     score = 0.026,
-    group = "skin_ulcer"
+    group_name = "skin_ulcer"
   ),
   list(
     type = "measurement",
@@ -871,28 +843,28 @@ indexDefinitions$electronic_frailty_index_2 <- list(
       value_as_number = c(1, Inf),
       score = 0.026
     )),
-    group = "skin_ulcer"
+    group_name = "skin_ulcer"
   ),
   list(
     type = "concept",
     concept_set = "current_smoker",
     lookback_days = 5 * 365,
     score = 0.012,
-    group = "smoke"
+    group_name = "smoke"
   ),
   list(
     type = "concept",
     concept_set = "social_vulnerability_long",
     lookback_days = Inf,
     score = 0.028,
-    group = "social_vulnerability"
+    group_name = "social_vulnerability"
   ),
   list(
     type = "concept",
     concept_set = "social_vulnerability_short",
     lookback_days = 5 * 365,
     score = 0.028,
-    group = "social_vulnerability"
+    group_name = "social_vulnerability"
   ),
   list(
     type = "concept",
@@ -911,14 +883,14 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     concept_set = "weight_loss_long",
     lookback_days = Inf,
     score = 0.023,
-    group = "weight_loss"
+    group_name = "weight_loss"
   ),
   list(
     type = "concept",
     concept_set = "weight_loss_short",
     lookback_days = 5 * 365,
     score = 0.023,
-    group = "weight_loss"
+    group_name = "weight_loss"
   )
 )
 
