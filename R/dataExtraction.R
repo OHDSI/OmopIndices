@@ -363,18 +363,25 @@ getMeasurementRecords <- function(index, comp, conceptSet, scoreTable, inObserva
     return(x)
   }
 
-  # Select the latest record with an accepted unit before assigning a band.
-  x <- x |>
-    filterMeasurementUnits(comp$values, conceptSet) |>
-    dplyr::group_by(.data$person_id, .data$index_date) |>
-    dplyr::filter(.data$event_date == max(.data$event_date, na.rm = TRUE)) |>
-    dplyr::ungroup()
-
-  # filter to values of interest
   q <- getMeasurementQuery(comp$values, conceptSet)
   x <- x |>
-    dplyr::mutate(!!!q) |>
-    dplyr::select(!c("value_as_number", "value_as_concept_id", "unit_concept_id"))
+    filterMeasurementUnits(comp$values, conceptSet)
+  if (is.null(comp$number_repetitions)) {
+    # Select the latest record with an accepted unit before assigning a band.
+    x <- x |>
+      dplyr::group_by(.data$person_id, .data$index_date) |>
+      dplyr::filter(.data$event_date == max(.data$event_date, na.rm = TRUE)) |>
+      dplyr::ungroup() |>
+      dplyr::mutate(!!!q)
+  } else {
+    # Count qualifying dates for each band, not repeated records on one day.
+    x <- x |>
+      dplyr::mutate(!!!q) |>
+      dplyr::filter(!is.na(.data$concept_set)) |>
+      dplyr::group_by(.data$person_id, .data$index_date, .data$concept_set) |>
+      dplyr::summarise(count = dplyr::n_distinct(.data$event_date), .groups = "drop") |>
+      dplyr::filter(.data$count >= !!comp$number_repetitions)
+  }
 
   # join with scores
   nm2 <- omopgenerics::uniqueTableName()
@@ -432,6 +439,42 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
     )) |>
     dplyr::compute(name = nm2)
   omopgenerics::dropSourceTable(cdm = cdm, name = nm)
+
+  if (!is.null(comp$number_repetitions) && !identical(comp$score, "value")) {
+    # Each qualifying day starts an interval lasting until the oldest of the
+    # required distinct dates leaves the lookback window.
+    q <- getMeasurementQuery(comp$values, conceptSet)
+    x <- x |>
+      dplyr::mutate(!!!q) |>
+      dplyr::filter(!is.na(.data$concept_set)) |>
+      dplyr::distinct(
+        .data$person_id, .data$obs_start, .data$obs_end,
+        .data$start_date, .data$end_date, .data$concept_set
+      ) |>
+      dplyr::group_by(.data$person_id, .data$obs_start, .data$obs_end, .data$concept_set) |>
+      dplyr::arrange(.data$start_date) |>
+      dplyr::mutate(first_date = dplyr::lag(.data$start_date, n = !!(comp$number_repetitions - 1L))) |>
+      dplyr::ungroup() |>
+      dplyr::filter(!is.na(.data$first_date))
+    if (!is.infinite(comp$lookback_days)) {
+      x <- x |>
+        dplyr::mutate(
+          first_end = as.Date(clock::add_days(.data$first_date, n = !!as.integer(comp$lookback_days))),
+          end_date = dplyr::if_else(.data$first_end < .data$end_date, .data$first_end, .data$end_date)
+        ) |>
+        dplyr::filter(.data$start_date <= .data$end_date)
+    }
+    nm3 <- omopgenerics::uniqueTableName()
+    scoreTable <- scoreTable |>
+      dplyr::filter(.data$concept_set %in% !!purrr::map_chr(comp$values, "label"))
+    cdm <- omopgenerics::insertTable(cdm = cdm, name = nm3, table = scoreTable)
+    x <- x |>
+      dplyr::inner_join(cdm[[nm3]], by = "concept_set") |>
+      dplyr::select("person_id", "start_date", "end_date", "group_name", "group_hierarchy", "score") |>
+      dplyr::compute(name = tmpName)
+    omopgenerics::dropSourceTable(cdm = cdm, name = c(nm2, nm3))
+    return(x)
+  }
 
   # A later measurement replaces the previous one, including an unmatched value.
   nm3 <- omopgenerics::uniqueTableName()

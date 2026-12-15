@@ -85,6 +85,9 @@
 # outside observation regardless.
 # For raw values, tie = "max" (default) or "min" selects among values on the
 #   latest eligible date. For scored measurements, the first matching band wins.
+# number_repetitions = optional minimum number of distinct days with measurements
+#   matching the same scored band within lookback_days, instead of using the
+#   latest record.
 # unit_concept_id = optional codelist name for accepted units, applied before
 #   selecting a record. For scored measurements, band units also apply.
 # values* = scoring bands (omit when score = "value"), each with:
@@ -709,6 +712,44 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     score = 0.039,
     require_age = c(55, Inf),
     group_name = "housebound"
+  ),
+  list(
+    type = "concept",
+    concept_set = "hypotension",
+    lookback_days = Inf,
+    score = 0.022,
+    group_name = "hypotension"
+  ),
+  list(
+    type = "concept",
+    concept_set = "hypotension_short",
+    lookback_days = 5 * 365,
+    score = 0.022,
+    group_name = "hypotension"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "diastolic_presure",
+    lookback_days = Inf,
+    number_repetitions = 3L,
+    values = list(list(
+      label = "diastolic_presure",
+      value_as_number = c(0, 60),
+      score = 0.022
+    )),
+    group_name = "hypotension"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "systolic_presure",
+    lookback_days = Inf,
+    number_repetitions = 3L,
+    values = list(list(
+      label = "systolic_presure",
+      value_as_number = c(0, 90),
+      score = 0.022
+    )),
+    group_name = "hypotension"
   ),
   list(
     type = "concept",
