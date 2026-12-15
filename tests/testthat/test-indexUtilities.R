@@ -31,12 +31,12 @@ test_that("components group concepts with the same requirements", {
 
 test_that("score table keeps definition order within groups", {
   definition <- list(
-    list(type = "concept", concept_set = "a", group = "conditions", score = 2),
-    list(type = "concept", concept_set = "b", group = "conditions", score = 1),
+    list(type = "concept", concept_set = "a", group_name = "conditions", score = 2),
+    list(type = "concept", concept_set = "b", group_name = "conditions", score = 1),
     list(type = "measurement", concept_set = "measure", values = list(
       list(label = "first", score = 3),
       list(label = "second", score = 4),
-      list(label = "other", group = "other_group", score = 5)
+      list(label = "other", group_name = "other_group", score = 5)
     )),
     list(type = "measurement", concept_set = "raw", score = "value")
   )
@@ -74,4 +74,38 @@ test_that("needed concepts include measurement value and unit concept sets", {
     getNeededConcepts(definition),
     c("band_units", "condition", "measure", "raw_units", "value_set")
   )
+})
+
+test_that("group hierarchy is not used as a group name", {
+  definition <- list(list(
+    type = "concept", concept_set = "condition", group_hierarchy = 1L, score = 1
+  ))
+  expect_equal(getScoreTable(definition)$group_name, "group_001")
+})
+
+test_that("score table accepts explicit hierarchy within a group", {
+  definition <- list(
+    list(type = "concept", concept_set = "condition", group_name = "combined",
+         group_hierarchy = 2L, score = 2),
+    list(type = "measurement", concept_set = "measure", group_name = "combined", values = list(
+      list(label = "first", group_hierarchy = 1L, score = 1),
+      list(label = "last", group_hierarchy = 3L, score = 3)
+    )),
+    list(type = "baseline", label = "missing", group_name = "combined",
+         group_hierarchy = 4L, score = 0),
+    list(type = "concept", concept_set = "independent", score = 1)
+  )
+  scores <- getScoreTable(definition)
+  expect_equal(scores$concept_set, c("first", "condition", "last", "missing", "independent"))
+  expect_equal(scores$group_hierarchy, c(1L, 2L, 3L, 4L, 1L))
+
+  # Unspecified hierarchy comes after explicitly ranked scores.
+  definition[[1]]$group_hierarchy <- NULL
+  expect_equal(getScoreTable(definition)$concept_set,
+               c("first", "last", "missing", "condition", "independent"))
+
+  # Tied hierarchy values keep definition order.
+  definition[[1]]$group_hierarchy <- 1L
+  expect_equal(getScoreTable(definition)$concept_set,
+               c("condition", "first", "last", "missing", "independent"))
 })
