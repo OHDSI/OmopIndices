@@ -8,11 +8,13 @@
 #
 # SHARED RULES
 # - Components contribute independently and their scores are summed. Within
-#   each group = "name", only the FIRST ACTIVE component in definition order
-#   contributes. Earlier components take precedence regardless of their score;
-#   this is list order, not the order in which events occurred. If no component
-#   in a group is active, the group contributes zero. An active component with
-#   score zero still takes precedence over later components in its group.
+#   each group_name = "name", only the active component with the lowest hierarchy
+#   contributes. By default hierarchy follows definition order. Alternatively,
+#   set group_hierarchy on scored concepts, baselines, or bands. Lower values
+#   take precedence; unspecified values come last and ties follow definition
+#   order, regardless of score or the order in which events occurred. If no
+#   component in a group is active, the group contributes zero. An active
+#   component with score zero still takes precedence over later components in its group.
 #   For example, define diabetes with complications before diabetes without
 #   complications to select its score when both are active. Put the preferred
 #   liver and cancer components first in their respective groups as well.
@@ -34,7 +36,7 @@
 # concept_set* = name of the codelist identifying qualifying events.
 # score* = numeric contribution, e.g. "1L" or "0.15".
 # lookback_days* = nonnegative days, or Inf.
-# group = optional scoring group; the first active component in the group wins.
+# group_name = optional scoring group; the active component with lowest hierarchy wins.
 # Each qualifying event contributes once while active; repeated diagnoses do
 # not add points. With lookback_days = 730, an event on day d is active through
 # d + 730 inclusive. With Inf, the component persists without expiry.
@@ -45,6 +47,7 @@
 # require_age* = c(5, Inf), inclusive age range AT THE EVENT. For example, a
 #   diagnosis recorded before age 5 never becomes eligible just because the
 #   person later turns 5.
+#
 # **age_group**
 # type* = "age_group"
 # values* = list of bands, each with:
@@ -82,7 +85,11 @@
 # outside observation regardless.
 # For raw values, tie = "max" (default) or "min" selects among values on the
 #   latest eligible date. For scored measurements, the first matching band wins.
-# unit_concept_id = optional codelist name for accepted units when score = "value".
+# number_repetitions = optional minimum number of distinct days with measurements
+#   matching the same scored band within lookback_days, instead of using the
+#   latest record.
+# unit_concept_id = optional codelist name for accepted units, applied before
+#   selecting a record. For scored measurements, band units also apply.
 # values* = scoring bands (omit when score = "value"), each with:
 #   label* = unique band name.
 #   value_as_number = inclusive numeric range.
@@ -93,6 +100,11 @@
 #   score* = numeric contribution.
 #   Supply at least one of value_as_number and value_as_concept_id per band.
 #   If both are supplied, both must match. Unmatched values contribute zero.
+#
+# **baseline**
+# type* = "baseline"
+# label*, score*, group_name* = a fallback contribution for each observation period.
+# Place it after the other components in its group, or give it a lower priority.
 #
 # Utility functions:
 #   getComponents(definition)       -- input extraction for addIndex
@@ -159,28 +171,28 @@ indexDefinitions$charlson <- list(
     concept_set = "moderate_or_severe_liver_disease",
     lookback_days = Inf,
     score = 3L,
-    group = "liver"
+    group_name = "liver"
   ),
   list(
     type = "concept",
     concept_set = "mild_liver_disease",
     lookback_days = Inf,
     score = 1L,
-    group = "liver"
+    group_name = "liver"
   ),
   list(
     type = "concept",
     concept_set = "diabetes_with_complication",
     lookback_days = Inf,
     score = 2L,
-    group = "diabetes"
+    group_name = "diabetes"
   ),
   list(
     type = "concept",
     concept_set = "diabetes_without_complication",
     lookback_days = Inf,
     score = 1L,
-    group = "diabetes"
+    group_name = "diabetes"
   ),
   list(
     type = "concept",
@@ -199,14 +211,14 @@ indexDefinitions$charlson <- list(
     concept_set = "metastatic_solid_tumor",
     lookback_days = Inf,
     score = 6L,
-    group = "cancer"
+    group_name = "cancer"
   ),
   list(
     type = "concept",
     concept_set = "any_malignancy",
     lookback_days = Inf,
     score = 2L,
-    group = "cancer"
+    group_name = "cancer"
   ),
   list(
     type = "concept",
@@ -280,14 +292,14 @@ indexDefinitions$updated_charlson <- list(
     concept_set = "moderate_or_severe_liver_disease",
     lookback_days = Inf,
     score = 4L,
-    group = "liver"
+    group_name = "liver"
   ),
   list(
     type = "concept",
     concept_set = "mild_liver_disease",
     lookback_days = Inf,
     score = 2L,
-    group = "liver"
+    group_name = "liver"
   ),
   list(
     type = "concept",
@@ -312,14 +324,14 @@ indexDefinitions$updated_charlson <- list(
     concept_set = "metastatic_solid_tumor",
     lookback_days = Inf,
     score = 6L,
-    group = "cancer"
+    group_name = "cancer"
   ),
   list(
     type = "concept",
     concept_set = "any_malignancy",
     lookback_days = Inf,
     score = 2L,
-    group = "cancer"
+    group_name = "cancer"
   ),
   list(
     type = "concept",
@@ -411,72 +423,6 @@ indexDefinitions$electronic_frailty_index <- c(
       )
     )
   )))
-
-## Electronic Frailty Index 2 ----
-# efi2 <- c(
-#   activity_limitation = 0.15284 / 8.429,
-#   alcohol_harmful_intake = 0.23107 / 8.429,
-#   alcohol_missing = 0.13175 / 8.429,
-#   alcohol_previous_harmful_higher = 1.36434 / 8.429,
-#   atrial_fibrillation = 0.13025 / 8.429,
-#   cancer = 0.2406 / 8.429,
-#   cognitive_impairment = 0.10985 / 8.429,
-#   copd = 0.11683 / 8.429,
-#   dementia = 0.41715 / 8.429,
-#   dressing_grooming_problems = 0.05422 / 8.429,
-#   environment_problems = 0.11886 / 8.429,
-#   falls = 0.62743 / 8.429,
-#   fracture = 0.07353 / 8.429,
-#   fragility_fracture = 0.17425 / 8.429,
-#   heart_failure = 0.11086 / 8.429,
-#   housebound = 0.33254 / 8.429,
-#   hypotension_syncope = 0.18253 / 8.429,
-#   liver_problems = 0.23787 / 8.429,
-#   medication_management_problems = 0.32125 / 8.429,
-#   memory_concerns = 0.11915 / 8.429,
-#   mobility_problems = 0.46836 / 8.429,
-#   motor_neuron_disease = 0.35347 / 8.429,
-#   palliative_care = 0.5145 / 8.429,
-#   parkinsonism_tremor = 0.03537 / 8.429,
-#   peptic_ulcer = 0.05427 / 8.429,
-#   peripheral_vascular_disease = 0.02672 / 8.429,
-#   care_requirement = 0.21428 / 8.429,
-#   respiratory_disease = 0.01049 / 8.429,
-#   seizures = 0.02885 / 8.429,
-#   self_harm = 0.009 / 8.429,
-#   skin_ulcer = 0.21935 / 8.429,
-#   smoker_current = 0.10291 / 8.429,
-#   social_vulnerability = 0.23585 / 8.429,
-#   stroke = 0.10565 / 8.429,
-#   transient_ischemic_attack = 0.02305 / 8.429,
-#   weight_loss_anorexia = 0.19256 / 8.429
-# )
-#
-# indexDefinitions$electronic_frailty_index_2 <- list(
-#   components = c(
-#     conceptComponents(as.list(efi2)),
-#     list(
-#       bmi = list(
-#         type = "bmi", window = c(-Inf, 0), order = "last",
-#         score = list(
-#           missing = list(missing = TRUE, score = 0.25318 / 8.429),
-#           underweight = list(range = c(-Inf, 18.5), upperInclusive = FALSE,
-#                              score = 0.4417 / 8.429)
-#         )
-#       ),
-#       polypharmacy = list(
-#         type = "polypharmacy", window = c(-365, 0), overlap = TRUE,
-#         drugGroup = "ingredient drug_era",
-#         score = list(
-#           ten_or_more = list(range = c(10, Inf), score = 0.50801 / 8.429),
-#           five_to_nine = list(range = c(5, 9), score = 0.32301 / 8.429)
-#         )
-#       )
-#     )
-#   ),
-#   groupRule = "maximum",
-#   ageAdjustment = NULL
-# )
 
 requiredConcepts <- purrr::map(indexDefinitions, getNeededConcepts)
 

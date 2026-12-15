@@ -191,6 +191,8 @@ getComponentEpisodes <- function(subset, comp, conceptSet, scoreTable) {
     getAgeGroupEpisodes(subset, comp, scoreTable)
   } else if (comp$type == "polypharmacy") {
     getPolypharmacyEpisodes(subset, comp, scoreTable)
+  } else if (comp$type == "baseline") {
+    getBaselineEpisodes(subset, comp, scoreTable)
   }
 }
 splitEpisodes <- function(episodes, nm) {
