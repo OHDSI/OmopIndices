@@ -454,7 +454,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
   ),
   list(
     type = "measurement",
-    concept_set = "alcohol_intake",
+    concept_set = "alcohol_intake_week",
     lookback_days = 5 * 365,
     values = list(
       list(
@@ -465,13 +465,6 @@ indexDefinitions$electronic_frailty_index_2 <- list(
         group_hierarchy = 2L
       ),
       list(
-        label = "daily_harmful",
-        value_as_number = c(49, Inf),
-        unit_concept_id = "alcohol_units_per_day",
-        score = 0.027,
-        group_hierarchy = 3L
-      ),
-      list(
         label = "weekly_high",
         value_as_number = c(21, 48),
         unit_concept_id = "alcohol_units_per_week",
@@ -479,22 +472,37 @@ indexDefinitions$electronic_frailty_index_2 <- list(
         group_hierarchy = 5L
       ),
       list(
-        label = "daily_high",
-        value_as_number = c(21, 48),
-        unit_concept_id = "alcohol_units_per_day",
-        score = 0.162,
-        group_hierarchy = 6L
-      ),
-      list(
         label = "weekly_zero_or_low",
         value_as_number = c(0, 20),
         unit_concept_id = "alcohol_units_per_week",
         score = 0,
         group_hierarchy = 8L
+      )
+    ),
+    group_name = "alcohol"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "alcohol_intake_day",
+    lookback_days = 5 * 365,
+    values = list(
+      list(
+        label = "daily_harmful",
+        value_as_number = c(49, Inf)*7,
+        unit_concept_id = "alcohol_units_per_day",
+        score = 0.027,
+        group_hierarchy = 3L
+      ),
+      list(
+        label = "daily_high",
+        value_as_number = c(21, 48)*7,
+        unit_concept_id = "alcohol_units_per_day",
+        score = 0.162,
+        group_hierarchy = 6L
       ),
       list(
         label = "daily_zero_or_low",
-        value_as_number = c(0, 20),
+        value_as_number = c(0, 20)*7,
         unit_concept_id = "alcohol_units_per_day",
         score = 0,
         group_hierarchy = 9L
