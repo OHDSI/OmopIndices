@@ -939,6 +939,17 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     lookback_days = 5 * 365,
     score = 0.023,
     group_name = "weight_loss"
+  ),
+  list(
+    type = "measurement",
+    concept_set = "weight_loss_measurement",
+    lookback_days = Inf,
+    values = list(list(
+      label = "weight_loss_measurement",
+      value_as_number = c(1, Inf),
+      score = 0.023
+    )),
+    group_name = "weight_loss"
   )
 )
 
