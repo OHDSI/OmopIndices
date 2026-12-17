@@ -648,6 +648,13 @@ indexDefinitions$electronic_frailty_index_2 <- list(
   ),
   list(
     type = "concept",
+    concept_set = "memory_concerns",
+    lookback_days = 5 * 365,
+    score = 0.014,
+    group_name = "cognition"
+  ),
+  list(
+    type = "concept",
     concept_set = "dressing_or_grooming_problems",
     lookback_days = Inf,
     score = 0.006
@@ -769,13 +776,6 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     concept_set = "medication_management_problems",
     lookback_days = Inf,
     score = 0.038
-  ),
-  list(
-    type = "concept",
-    concept_set = "memory_concerns",
-    lookback_days = 5 * 365,
-    score = 0.014,
-    group_name = "cognition"
   ),
   list(
     type = "concept",
