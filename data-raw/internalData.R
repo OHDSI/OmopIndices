@@ -729,7 +729,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
   ),
   list(
     type = "concept",
-    concept_set = "hypotension",
+    concept_set = "hypotension_long",
     lookback_days = Inf,
     score = 0.022,
     group_name = "hypotension"
@@ -744,7 +744,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
   list(
     type = "measurement",
     concept_set = "diastolic_presure",
-    lookback_days = Inf,
+    lookback_days = 5 * 365,
     number_repetitions = 3L,
     values = list(list(
       label = "diastolic_presure",
@@ -756,7 +756,7 @@ indexDefinitions$electronic_frailty_index_2 <- list(
   list(
     type = "measurement",
     concept_set = "systolic_presure",
-    lookback_days = Inf,
+    lookback_days = 5 * 365,
     number_repetitions = 3L,
     values = list(list(
       label = "systolic_presure",
