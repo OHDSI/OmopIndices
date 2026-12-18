@@ -27,7 +27,7 @@ addElectronicFrailtyIndex2 <- function(x,
                                          "robust" = c(0, 0.0857),
                                          "mild" = c(0.0857, 0.1624),
                                          "moderate" = c(0.1624, 0.2392),
-                                         "severe" = c(0.2392, Inf)
+                                         "severe" = c(0.2392, 1)
                                        ),
                                        nameStyle = "efi2",
                                        inObservation = TRUE,
