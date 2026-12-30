@@ -893,11 +893,29 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     )),
     group_name = "skin_ulcer"
   ),
+  # list(
+  #   type = "concept",
+  #   concept_set = "current_smoker",
+  #   lookback_days = 5 * 365,
+  #   score = 0.012,
+  #   group_name = "smoke"
+  # ),
   list(
-    type = "concept",
-    concept_set = "current_smoker",
-    lookback_days = 5 * 365,
-    score = 0.012,
+    type = "measurement",
+    concept_set = "smoker_measurement",
+    lookback_days = Inf,
+    list(
+      list(
+        label = "smoker_yes",
+        value_as_string = "yes",
+        score = 0.012
+      ),
+      list(
+        label = "smoker_ex",
+        value_as_string = "ex",
+        score = 0
+      )
+    ),
     group_name = "smoke"
   ),
   list(
