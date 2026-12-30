@@ -2,12 +2,14 @@
 #' Add the maximum number of ingredients to which an individual is simultaneously
 #' exposed within a specified window
 #'
+#' The lookback defaults to `0`.
+#'
 #' @inheritParams xDoc
 #' @inheritParams indexDateDoc
-#' @param window `r documentationWindow("polypharmacy")`
-#' @param overlap Logical; if `TRUE`, count drug records that overlap in time.
-#' If `FALSE`, count drug records that occur within the window without
-#' requiring them to overlap one another.
+#' @inheritParams lookbackDaysAddDoc
+#' @param overlap Logical; if `TRUE`, count the maximum number of distinct drug
+#' groups active at the same time within the window. If `FALSE`, count distinct
+#' drug groups with records in the window, without requiring them to overlap.
 #' @param group Group at which drug records will be considered, it must be a
 #' choice between:
 #'   - "concept_id" Records are not grouped, each drug_concept_id counts as 1.
@@ -15,17 +17,14 @@
 #'   - "ingredient drug_exposure" Records are grouped at ingredient level using
 #'   the drug_exposure table.
 #'   - "ATC 1st", "ATC 2nd", "ATC 3rd", "ATC 4th", "ATC 5th" Records are grouped
-#'   using different ATC groups levels. ATC codelists are retrieved using
-#'   `CodelistGenerator::getATCCodes()`.
-#'   - Custom `conceptSet` a custom `codelist`, `codelist_with_details` or
-#'   `concept_set_expression` concept set definition, `drug_concept_ids` not
-#'   included in the conceptSet will be omitted.
+#'   using the corresponding ATC level in the CDM vocabulary.
 #' @inheritParams categoriesDoc
 #' @inheritParams nameStyleDoc
+#' @inheritParams inObservationDoc
 #' @inheritParams nameDoc
 #'
-#' @returns The table `x` with a new column containing the maximum number of
-#' simultaneous ingredients in the window of interest.
+#' @returns The table `x` with a new column containing the number of drug
+#' groups in the window of interest, using the selected overlap rule.
 #' @export
 #'
 #' @examples
@@ -44,220 +43,111 @@
 #' )
 #'
 #' cdm$cohort |>
-#'   addPolypharmacy(window = c(-30, 0)) |>
+#'   addPolypharmacy(lookbackDays = 30) |>
 #'   select(subject_id, cohort_start_date, polypharmacy) |>
 #'   glimpse()
 #' }
 #'
 addPolypharmacy <- function(x,
                             indexDate = "cohort_start_date",
-                            window = c(0, 0),
+                            lookbackDays = 0,
                             overlap = TRUE,
                             group = "ingredient drug_era",
                             categories = NULL,
                             nameStyle = "polypharmacy",
+                            inObservation = TRUE,
                             name = tableName(x)) {
-  window <- validateWindow(window)
+  omopgenerics::assertNumeric(lookbackDays, min = 0, length = 1)
   omopgenerics::assertLogical(overlap, length = 1)
   omopgenerics::assertCharacter(x = nameStyle, length = 1)
   nameStyle <- omopgenerics::toSnakeCase(x = nameStyle)
 
-  definition <- list(list(
-    type = "polypharmacy",
-    name_style = "polypharmacy",
-    follow_up = 0,
-    overlap = overlap,
-    drug_group = group,
-    score = "value"
-  ))
+  definition <- list(
+    list(
+      type = "polypharmacy",
+      lookback_days = lookbackDays,
+      overlap = overlap,
+      drug_group = group,
+      score = "value"
+    )
+  )
 
   addIndex(
     x = x,
     definition = definition,
     indexDate = indexDate,
-    window = window,
     conceptSet = NULL,
     categories = categories,
     nameStyle = nameStyle,
+    inObservation = inObservation,
     name = name
   )
 }
 
-addPolypharmacyInternal <- function(x, indexDate, window, overlap, group,
-                                   categories, nameStyle, name) {
-  personId <- omopgenerics::getPersonIdentifier(x)
-  cdm <- omopgenerics::cdmReference(table = x)
-  window <- unlist(window, use.names = FALSE)
-
-  table <- ifelse(group == "ingredient drug_era", "drug_era", "drug_exposure")
-  join <- validateGroup(group, cdm)
-
-  # check table is empty
-  if (omopgenerics::isTableEmpty(cdm[[table]])) {
-    cli::cli_warn(c("!" = "{.pkg {table}} table is empty."))
-    q <- "0L" |>
-      rlang::set_names(nm = nameStyle) |>
-      rlang::parse_exprs()
-    x <- x |>
-      dplyr::mutate(!!!q) |>
-      dplyr::compute(name = name)
-    if (!is.null(categories)) {
-      qc <- qCategories(categories) |>
-        rlang::set_names(nameStyle) |>
-        rlang::parse_exprs()
-      x <- x |>
-        dplyr::mutate(!!!qc) |>
-        dplyr::compute(name = name)
-    }
-    return(x)
-  }
-
-  pref <- omopgenerics::tmpPrefix()
-
-  # intersect with table
-  ids <- omopgenerics::uniqueId(n = 3, exclude = colnames(x))
-  sel <- c(
-    "person_id",
-    omopgenerics::omopColumns(table = table, field = "start_date"),
-    omopgenerics::omopColumns(table = table, field = "end_date"),
-    ifelse(is.character(join), "drug_concept_id", "group")
-  ) |>
-    rlang::set_names(nm = c(personId, ids))
-  nm1 <- omopgenerics::uniqueTableName(prefix = pref)
-  nm2 <- omopgenerics::uniqueTableName(prefix = pref)
-  win1 <- window[1]
-  win2 <- window[2]
-
-  # join by groups
-  records <- cdm[[table]]
-  if (!is.character(join)) {
-    records <- records |>
-      dplyr::inner_join(join, by = "drug_concept_id")
-  }
-
-  # useful records
-  x_counts <- x |>
-    dplyr::distinct(.data[[personId]], .data[[indexDate]]) |>
-    dplyr::inner_join(
-      records |>
-        dplyr::select(dplyr::all_of(sel)),
-      by = personId
-    )
-
-  if (is.infinite(win1)) {
-    if (!is.infinite(win2)) {
-      x_counts <- x_counts |>
-        dplyr::filter(
-          clock::date_count_between(start = .data[[indexDate]], end = .data[[ids[1]]], precision = "day") <= .env$win2
-        )
-    }
-  } else {
-    if (is.infinite(win2)) {
-      x_counts <- x_counts |>
-        dplyr::filter(
-          clock::date_count_between(start = .data[[indexDate]], end = .data[[ids[2]]], precision = "day") >= .env$win1
-        )
-    } else {
-      x_counts <- x_counts |>
-        dplyr::filter(
-          clock::date_count_between(start = .data[[indexDate]], end = .data[[ids[2]]], precision = "day") >= .env$win1 &
-            clock::date_count_between(start = .data[[indexDate]], end = .data[[ids[1]]], precision = "day") <= .env$win2
-        )
-    }
-  }
-
-  x_counts <- x_counts |>
-    dplyr::compute(name = nm1)
-
-  # calculate number exposures
-  if (overlap) {
-    q <- "-min(.data$flag, na.rm = TRUE)" |>
-      rlang::set_names(nm = nameStyle) |>
-      rlang::parse_exprs()
-    x_counts <- x_counts |>
-      dplyr::select(dplyr::all_of(c(personId, indexDate, "date" = ids[1]))) |>
-      dplyr::mutate(flag = -1L) |>
-      dplyr::union_all(
-        x_counts |>
-          dplyr::select(dplyr::all_of(c(personId, indexDate, "date" = ids[2]))) |>
-          dplyr::mutate(flag = 1L)
-      ) |>
-      dplyr::group_by(.data[[personId]], .data[[indexDate]]) |>
-      dplyr::arrange(.data$date, .data$flag) |>
-      dplyr::mutate(flag = cumsum(.data$flag)) |>
-      dplyr::summarise(!!!q) |>
-      dplyr::compute(name = nm2)
-  } else {
-    q <- "dplyr::n_distinct(.data$drug)" |>
-      rlang::set_names(nm = nameStyle) |>
-      rlang::parse_exprs()
-    x_counts <- x_counts |>
-      dplyr::select(dplyr::all_of(c(personId, indexDate, "drug" = ids[3]))) |>
-      dplyr::group_by(.data[[personId]], .data[[indexDate]]) |>
-      dplyr::summarise(!!!q) |>
-      dplyr::compute(name = nm2)
-  }
-
-  # add new column
-  x <- x |>
-    dplyr::left_join(x_counts, by = c(personId, indexDate)) |>
-    dplyr::mutate(dplyr::across(
-      .cols = dplyr::all_of(nameStyle),
-      .fns = \(x) dplyr::coalesce(as.integer(x), 0L)
-    )) |>
-    dplyr::compute(name = name)
-
-  if (!is.null(categories)) {
-    qc <- qCategories(categories) |>
-      rlang::set_names(nameStyle) |>
-      rlang::parse_exprs()
-    x <- x |>
-      dplyr::mutate(!!!qc) |>
-      dplyr::compute(name = name)
-  }
-
-  omopgenerics::dropSourceTable(cdm = cdm, name = dplyr::starts_with(pref))
-
-  return(x)
-}
-
-#' Add the maximum number of ingredients to which an individual is simultaneously
-#' exposed within a specified window
+#' Create a cohort of polypharmacy groups
 #'
-#' `r lifecycle::badge("deprecated")`
+#' `r lifecycle::badge("experimental")`
 #'
-#' The function was renamed to `addPolypharmacy()`
+#' Cohort episodes represent periods within observation when the number of
+#' drug groups falls within each specified category. Days that do not match a
+#' category are not included in the cohort. The lookback defaults to `0`.
+#' Only records intersecting the same observation period are eligible.
 #'
-#' @inheritParams xDoc
-#' @inheritParams indexDateDoc
-#' @param window `r documentationWindow("polypharmacy")`
-#' @param overlap Logical; if `TRUE`, count drug eras that overlap in time. If
-#' `FALSE`, count drug eras that occur within the window without requiring them
-#' to overlap one another.
-#' @inheritParams categoriesDoc
-#' @inheritParams nameStyleDoc
-#' @inheritParams nameDoc
+#' @inheritParams cohortDoc
+#' @inheritParams lookbackDaysCohortDoc
+#' @inheritParams addPolypharmacy
 #'
+#' @returns A cohort table.
 #' @export
 #'
-#' @returns The table `x` with a new column containing the maximum number of
-#' simultaneous ingredients in the window of interest.
+#' @examples
+#' \dontrun{
+#' library(omock)
+#' library(duckdb)
+#' library(OmopIndices)
 #'
-addPolypharmacyCount <- function(x,
-                                 indexDate = "cohort_start_date",
-                                 window = c(0, 0),
-                                 overlap = TRUE,
-                                 categories = NULL,
-                                 nameStyle = "polypharmacy",
-                                 name = tableName(x)) {
-  lifecycle::deprecate_warn(when = "0.1.0", "addPolypharmacyCount()", "addPolypharmacy()")
-  addPolypharmacy(
-    x = x,
-    indexDate = indexDate,
-    window = window,
-    overlap = overlap,
+#' cdm <- mockCdmFromDataset(datasetName = "GiBleed", source = "duckdb")
+#' cdm$my_cohort <- polypharmacyCohort(
+#'   cdm = cdm,
+#'   categories = list(
+#'     "none" = c(0, 0),
+#'     "one_to_four" = c(1, 4),
+#'     "five_or_more" = c(5, Inf)
+#'   ),
+#'   name = "my_cohort"
+#' )
+#'
+#' cdm$my_cohort
+#' settings(cdm$my_cohort)
+#' }
+polypharmacyCohort <- function(cdm,
+                               categories,
+                               name,
+                               lookbackDays = 0,
+                               overlap = TRUE,
+                               group = "ingredient drug_era",
+                               subsetCohort = NULL,
+                               subsetCohortId = NULL) {
+  omopgenerics::assertNumeric(lookbackDays, min = 0, length = 1)
+  omopgenerics::assertLogical(overlap, length = 1)
+
+  definition <- list(
+    list(
+      type = "polypharmacy",
+      lookback_days = lookbackDays,
+      overlap = overlap,
+      drug_group = group,
+      score = "value"
+    )
+  )
+
+  indexCohort(
+    cdm = cdm,
+    definition = definition,
     categories = categories,
-    nameStyle = nameStyle,
-    name = name
+    name = name,
+    conceptSet = NULL,
+    subsetCohort = subsetCohort,
+    subsetCohortId = subsetCohortId
   )
 }

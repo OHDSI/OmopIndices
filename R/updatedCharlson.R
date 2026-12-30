@@ -3,13 +3,13 @@
 #'
 #' @inheritParams xDoc
 #' @inheritParams indexDateDoc
-#' @inheritParams windowDoc
 #' @param ageAdjusted Logical; whether to include age adjustment in the updated
 #' Charlson Comorbidity Index.
 #' @param conceptSet
 #' `r documentationConceptSet(getNeededConcepts(indexDefinitions$updated_charlson))`
 #' @inheritParams categoriesDoc
 #' @inheritParams nameStyleDoc
+#' @inheritParams inObservationDoc
 #' @inheritParams nameDoc
 #'
 #' @returns The table `x` with a new column containing the updated Charlson
@@ -66,9 +66,9 @@ addUpdatedCharlsonIndex <- function(x,
                              indexDate = "cohort_start_date",
                              ageAdjusted = TRUE,
                              conceptSet = getIndexCodelist("updated_charlson"),
-                             window = NULL,
                              nameStyle = "updated_charlson",
                              categories = NULL,
+                             inObservation = TRUE,
                              name = tableName(x)) {
   omopgenerics::assertLogical(ageAdjusted, length = 1)
   key <- ifelse(ageAdjusted, "updated_charlson_age_adjusted", "updated_charlson")
@@ -76,10 +76,10 @@ addUpdatedCharlsonIndex <- function(x,
     x = x,
     definition = indexDefinitions[[key]],
     indexDate = indexDate,
-    window = window,
     conceptSet = conceptSet,
     categories = categories,
     nameStyle = nameStyle,
+    inObservation = inObservation,
     name = name
   )
 }
@@ -122,6 +122,7 @@ addUpdatedCharlsonIndex <- function(x,
 #' )
 #'
 #' cdm$my_cohort
+#'
 #' settings(cdm$my_cohort)
 #' }
 updatedCharlsonCohort <- function(cdm,

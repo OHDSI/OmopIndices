@@ -25,17 +25,20 @@ addBMI(
 defines the index date.}
 
 \item{lookbackDays}{Nonnegative number of days to look back from \code{indexDate},
-including both endpoints. The default, \code{Inf}, uses all prior measurements.}
+including both endpoints. Use \code{0} for the index date only or \code{Inf} for an
+unbounded lookback.}
 
 \item{nameStyle}{A character string specifying the name of the new column.}
 
 \item{categories}{A named list of numeric vectors, each containing the lower
-and upper bounds of a BMI interval. An additional column named by appending
+and upper bounds of a BMI interval. Both bounds are included, and the first
+matching interval is used. An additional column named by appending
 \verb{_categories} to \code{nameStyle} is added, and missing BMI values are labelled
 \code{missing}.}
 
-\item{inObservation}{Logical; whether to restrict records to the person's
-observation period.}
+\item{inObservation}{Logical; whether to restrict records to the observation
+period containing the index date. The index is missing when the index date is
+outside observation, regardless of this setting.}
 
 \item{name}{A character string specifying the name of the output table. If
 \code{NULL}, a temporary table is created.}
@@ -45,7 +48,7 @@ The table \code{x} with a new column containing the latest eligible BMI
 value. When several values occur on that day, the maximum is used.
 }
 \description{
-Add Body Mass Index measurement
+The lookback defaults to \code{Inf}.
 }
 \examples{
 \donttest{

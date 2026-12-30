@@ -2,8 +2,7 @@
 % Please edit documentation in R/electronicFrailtyIndex.R
 \name{addElectronicFrailtyIndex}
 \alias{addElectronicFrailtyIndex}
-\title{Add Electronic Frailty Index (eFI) value based on
-Clegg et al. (2016) (\doi{10.1093/ageing/afw039})}
+\title{Add Electronic Frailty Index (eFI)}
 \usage{
 addElectronicFrailtyIndex(
   x,
@@ -11,8 +10,8 @@ addElectronicFrailtyIndex(
   conceptSet = getIndexCodelist("electronic_frailty_index"),
   categories = list(fit = c(0, 0.12), mild = c(0.12, 0.24), moderate = c(0.24, 0.36),
     severe = c(0.36, 1)),
-  window = NULL,
   nameStyle = "efi",
+  inObservation = TRUE,
   name = tableName(x)
 )
 }
@@ -26,16 +25,16 @@ defines the index date.}
 \item{conceptSet}{A named concept set supplied as a \code{codelist}, \code{codelist_with_details}, \code{concept_set_expression}, or named list of concept IDs. It must contain \code{activity_limitation}, \code{anemia}, \code{arthritis}, \code{atrial_fibrillation}, \code{care_requirement}, \code{cerebrovascular_disease}, \code{chronic_kidney_disease}, \code{diabetes}, \code{dizziness}, \code{dyspnea}, \code{falls}, \code{foot_problem}, \code{fragility_fracture}, \code{hearing_impairment}, \code{heart_failure}, \code{heart_valve_disorder}, \code{housebound}, \code{hypertension}, \code{hypotension_syncope}, \code{ischemic_heart_disease}, \code{memory_cognitive_disorder}, \code{mobility_problems}, \code{osteoporosis}, \code{parkinsonism_tremor}, \code{peptic_ulcer}, \code{peripheral_vascular_disease}, \code{respiratory_disease}, \code{skin_ulcer}, \code{sleep_disturbance}, \code{social_vulnerability}, \code{thyroid_disease}, \code{urinary_incontinence}, \code{urinary_system_disease}, \code{visual_impairment}, \code{weight_loss_anorexia} as concepts. By default, internal codelists are used.}
 
 \item{categories}{A named list of numeric vectors, each containing the lower
-and upper bounds of a score interval. An additional column with the suffix
-\verb{_categories} is added. Intervals are
-evaluated in the order supplied, and missing scores are labelled \code{missing}.}
-
-\item{window}{\code{NULL} to use the windows defined by the index components, or
-a numeric vector of length two, \code{c(min, max)}, to override the component
-windows in days relative to \code{indexDate}. Use \code{-Inf} or \code{Inf} for an
-unbounded lower or upper limit.}
+and upper bounds of a score interval. Both bounds are included. An additional
+column with the suffix \verb{_categories} is added. Intervals are evaluated in
+the order supplied, and the first matching interval is used. Missing scores
+are labelled \code{missing}.}
 
 \item{nameStyle}{A character string specifying the name of the new column.}
+
+\item{inObservation}{Logical; whether to restrict records to the observation
+period containing the index date. The index is missing when the index date is
+outside observation, regardless of this setting.}
 
 \item{name}{A character string specifying the name of the output table. If
 \code{NULL}, a temporary table is created.}
@@ -45,8 +44,7 @@ The table \code{x} with a new column containing the Electronic Frailty
 Index value.
 }
 \description{
-Add Electronic Frailty Index (eFI) value based on
-Clegg et al. (2016) (\doi{10.1093/ageing/afw039})
+eFI calculation is baed on Clegg et al. (2016) (\doi{10.1093/ageing/afw039})
 }
 \examples{
 \donttest{

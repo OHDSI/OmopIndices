@@ -18,8 +18,8 @@ charlsonCohort(
 \item{cdm}{A \code{cdm_reference} object.}
 
 \item{categories}{A named list of numeric vectors, each containing the lower
-and upper bounds of a score interval. Upper and lower bounds are both
-included. The name will be used to name the resultant cohort.}
+and upper bounds of a score interval. Both bounds are included, and the first
+matching interval is used. The name will be used to name the resultant cohort.}
 
 \item{name}{Name of the new cohort table created in the cdm object.}
 

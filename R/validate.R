@@ -48,36 +48,29 @@ validateGroup <- function(group, cdm, call = parent.frame()) {
   }
 
   if (group == "ingredient drug_exposure") {
-    join <- cdm$concept_ancestor |>
-      dplyr::inner_join(
-        cdm$concept |>
-          dplyr::filter(
-            .data$concept_class_id == "Ingredient" &
-              .data$standard_concept == "S"
-          ) |>
-          dplyr::select("ancestor_concept_id" = "concept_id"),
-        by = "ancestor_concept_id"
-      ) |>
-      dplyr::select(
-        "group" = "ancestor_concept_id",
-        "drug_concept_id" = "descendant_concept_id"
+    concepts <- cdm$concept |>
+      dplyr::filter(
+        .data$concept_class_id == "Ingredient" &
+          .data$standard_concept == "S"
       )
   } else {
-    join <- cdm$concept_ancestor |>
-      dplyr::inner_join(
-        cdm$concept |>
-          dplyr::filter(
-            .data$vocabulary_id == "ATC" &
-              .data$concept_class_id == .env$group
-          ) |>
-          dplyr::select("ancestor_concept_id" = "concept_id"),
-        by = "ancestor_concept_id"
-      ) |>
-      dplyr::select(
-        "group" = "ancestor_concept_id",
-        "drug_concept_id" = "descendant_concept_id"
+    concepts <- cdm$concept |>
+      dplyr::filter(
+        .data$vocabulary_id == "ATC" &
+          .data$concept_class_id == .env$group
       )
   }
+
+  join <- cdm$concept_ancestor |>
+    dplyr::inner_join(
+      concepts |>
+        dplyr::select("ancestor_concept_id" = "concept_id"),
+      by = "ancestor_concept_id"
+    ) |>
+    dplyr::select(
+      "group" = "ancestor_concept_id",
+      "drug_concept_id" = "descendant_concept_id"
+    )
 
   return(join)
 }

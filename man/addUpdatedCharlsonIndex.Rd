@@ -10,9 +10,9 @@ addUpdatedCharlsonIndex(
   indexDate = "cohort_start_date",
   ageAdjusted = TRUE,
   conceptSet = getIndexCodelist("updated_charlson"),
-  window = NULL,
   nameStyle = "updated_charlson",
   categories = NULL,
+  inObservation = TRUE,
   name = tableName(x)
 )
 }
@@ -28,17 +28,17 @@ Charlson Comorbidity Index.}
 
 \item{conceptSet}{A named concept set supplied as a \code{codelist}, \code{codelist_with_details}, \code{concept_set_expression}, or named list of concept IDs. It must contain \code{aids}, \code{any_malignancy}, \code{chronic_pulmonary_disease}, \code{congestive_heart_failure}, \code{connective_tissue_disease}, \code{dementia}, \code{diabetes_with_complication}, \code{hemiplegia}, \code{metastatic_solid_tumor}, \code{mild_liver_disease}, \code{moderate_or_severe_liver_disease}, \code{severe_chronic_kidney_disease} as concepts. By default, internal codelists are used.}
 
-\item{window}{\code{NULL} to use the windows defined by the index components, or
-a numeric vector of length two, \code{c(min, max)}, to override the component
-windows in days relative to \code{indexDate}. Use \code{-Inf} or \code{Inf} for an
-unbounded lower or upper limit.}
-
 \item{nameStyle}{A character string specifying the name of the new column.}
 
 \item{categories}{A named list of numeric vectors, each containing the lower
-and upper bounds of a score interval. An additional column with the suffix
-\verb{_categories} is added. Intervals are
-evaluated in the order supplied, and missing scores are labelled \code{missing}.}
+and upper bounds of a score interval. Both bounds are included. An additional
+column with the suffix \verb{_categories} is added. Intervals are evaluated in
+the order supplied, and the first matching interval is used. Missing scores
+are labelled \code{missing}.}
+
+\item{inObservation}{Logical; whether to restrict records to the observation
+period containing the index date. The index is missing when the index date is
+outside observation, regardless of this setting.}
 
 \item{name}{A character string specifying the name of the output table. If
 \code{NULL}, a temporary table is created.}
