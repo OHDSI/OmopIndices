@@ -1007,8 +1007,7 @@ internalConcepts$electronic_frailty_index_2 <- list.files(
 ) |>
   omopgenerics::importConceptSetExpression() |>
   CodelistGenerator::asCodelist(cdm = cdm) |>
-  dplyr::as_tibble() |>
-  dplyr::union_all(internalConcepts$body_mass_index)
+  dplyr::as_tibble()
 
 ## Prepare internal concepts ----
 internalConcepts <- internalConcepts |>
