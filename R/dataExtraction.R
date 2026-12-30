@@ -530,7 +530,9 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm4, table = scoreTable)
   x <- x |>
     dplyr::inner_join(cdm[[nm4]], by = "concept_set") |>
-    dplyr::select(!"concept_set") |>
+    dplyr::select(
+      "person_id", "start_date", "end_date", "group_name", "group_hierarchy", "score"
+    ) |>
     dplyr::compute(name = tmpName)
 
   omopgenerics::dropSourceTable(cdm = cdm, name = c(nm2, nm3, nm4))
@@ -1084,6 +1086,7 @@ getBaselineRecords <- function(index, comp, scoreTable) {
       group_hierarchy = !!score$group_hierarchy,
       score = !!score$score
     ) |>
+    dplyr::select("person_id", "index_date", "group_name", "group_hierarchy", "score") |>
     dplyr::compute(name = comp$tmp_name)
 }
 getBaselineEpisodes <- function(subset, comp, scoreTable) {
