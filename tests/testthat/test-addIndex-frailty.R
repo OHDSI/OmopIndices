@@ -153,24 +153,3 @@ test_that("hospital frailty scores preserve rows and use the inclusive lookback"
     c("fit", "fit", "mild", "moderate", "severe")
   )
 })
-
-# eFI2 is out of scope until its index definition is restored.
-# test_that("electronic frailty index 2 uses addIndex", {
-#   cdm <- omock::mockCdmFromDataset() |>
-#     omock::mockCohort()
-#   conceptSet <- getIndexCodelist("electronic_frailty_index_2")
-#   missing <- setdiff(
-#     getNeededConcepts(indexDefinitions$electronic_frailty_index_2),
-#     names(conceptSet)
-#   )
-#   conceptSet[missing] <- 0L
-#
-#   expect_warning(
-#     result <- cdm$cohort |>
-#       addElectronicFrailtyIndex2(conceptSet = conceptSet),
-#     "unique codelist concept IDs are not present"
-#   )
-#   expect_true("efi2" %in% names(result))
-#
-#   CDMConnector::cdmDisconnect(cdm)
-# })
