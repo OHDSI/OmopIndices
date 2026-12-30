@@ -971,8 +971,7 @@ internalConcepts$updated_charlson <- internalConcepts$charlson |>
 
 ## Hospital Frailty Risk Score ----
 internalConcepts$hospital_frailty_risk_score <- list.files(
-  path = here::here("data-raw", "concepts"),
-  pattern = "^hfrs_",
+  path = here::here("data-raw", "concepts", "hfrs"),
   full.names = TRUE
 ) |>
   rlang::set_names() |>
@@ -993,33 +992,22 @@ internalConcepts$body_mass_index <- here::here("data-raw", "concepts", "bmi.csv"
 
 ## Electronic Frailty Index ----
 internalConcepts$electronic_frailty_index <- list.files(
-  path = here::here("data-raw", "concepts"),
-  pattern = "^efi_",
+  path = here::here("data-raw", "concepts", "efi"),
   full.names = TRUE
 ) |>
   omopgenerics::importConceptSetExpression() |>
-  # there is a warning because we do not use SNOMED veterinary
   CodelistGenerator::asCodelist(cdm = cdm) |>
   dplyr::as_tibble() |>
-  dplyr::mutate(codelist_name = stringr::str_remove(string = .data$codelist_name, pattern = "^efi_")) |>
-  # eliminating the SNOMED veterinary concepts
-  dplyr::filter(!.data$concept_id %in% c(42593547, 42598600, 42600089, 42600293, 42600389))
+  dplyr::mutate(codelist_name = stringr::str_remove(string = .data$codelist_name, pattern = "^efi_"))
 
 ## Electronic Frailty Index 2 ----
 internalConcepts$electronic_frailty_index_2 <- list.files(
-  path = here::here("data-raw", "concepts"),
-  pattern = "^efi2_",
+  path = here::here("data-raw", "concepts", "efi2"),
   full.names = TRUE
 ) |>
   omopgenerics::importConceptSetExpression() |>
-  # there is a warning because we do not use SNOMED veterinary
   CodelistGenerator::asCodelist(cdm = cdm) |>
   dplyr::as_tibble() |>
-  dplyr::mutate(codelist_name = stringr::str_remove(string = .data$codelist_name, pattern = "^efi2_")) |>
-  dplyr::union_all(
-    internalConcepts$electronic_frailty_index |>
-      dplyr::filter(.data$codelist_name %in% .env$requiredConcepts$electronic_frailty_index_2)
-  ) |>
   dplyr::union_all(internalConcepts$body_mass_index)
 
 ## Prepare internal concepts ----
