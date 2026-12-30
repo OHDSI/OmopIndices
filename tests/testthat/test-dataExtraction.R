@@ -18,6 +18,7 @@ test_that("measurement observation setting controls eligible records", {
         measurement_date = start + c(-10, -1, -1, 0, 5),
         value_as_number = c(10, 20, 20, 10, 20),
         value_as_concept_id = NA_integer_,
+        value_source_value = NA_character_,
         unit_concept_id = 0L,
         measurement_type_concept_id = 0L
       ),
@@ -84,13 +85,15 @@ test_that("measurement episodes apply named unit concept sets", {
         measurement_concept_id = 1L, measurement_date = start,
         value_as_number = c(20, 20, 20, 3, 20),
         value_as_concept_id = c(100L, 100L, 100L, 999L, 100L),
+        value_source_value = NA_character_,
         unit_concept_id = c(10L, 11L, NA_integer_, 10L, 10L),
         measurement_type_concept_id = 0L
       ),
       observation = dplyr::tibble(
         observation_id = 1L, person_id = 4L, observation_concept_id = 4L,
         observation_date = start, value_as_number = 20,
-        value_as_concept_id = 100L, unit_concept_id = 11L,
+        value_as_concept_id = 100L, value_source_value = NA_character_,
+        unit_concept_id = 11L,
         observation_type_concept_id = 0L
       ),
       concept = dplyr::tibble(
@@ -224,4 +227,16 @@ test_that("concept records remove repeated events without losing distinct scores
   result <- records(TRUE) |> dplyr::arrange(.data$event_date, .data$score)
   expect_equal(nrow(result), 3L)
   expect_equal(result$event_date, start + c(1, 2, 2))
+})
+
+test_that("measurement values match value_source_value", {
+  values <- list(
+    list(label = "smoker_yes", value_source_value = "yes"),
+    list(label = "smoker_ex", value_source_value = "ex")
+  )
+  query <- getMeasurementQuery(values, conceptSet = list())
+  result <- dplyr::tibble(value_source_value = c("yes", "ex", "no")) |>
+    dplyr::mutate(!!!query)
+
+  expect_equal(result$concept_set, c("smoker_yes", "smoker_ex", NA_character_))
 })

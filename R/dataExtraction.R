@@ -154,7 +154,7 @@ getConceptRecords <- function(index,
             dplyr::filter(
               (!is.na(.data$value_as_concept_id) & .data$value_as_concept_id != 0) |
                 !is.na(.data$value_as_number) |
-                !is.na(.data$value_as_string)
+                !is.na(.data$value_source_value)
             )
         }
         res |>
@@ -162,7 +162,7 @@ getConceptRecords <- function(index,
             "person_id", "index_date", "group_name", "group_hierarchy", "score",
             if (eventDate || measurement) c("event_date" = date),
             if (measurement) c(
-              "value_as_concept_id", "value_as_number", "value_as_string", "unit_concept_id"
+              "value_as_concept_id", "value_as_number", "value_source_value", "unit_concept_id"
             )
           )))
       }) |>
@@ -219,7 +219,7 @@ getConceptEpisodes <- function(subset,
             dplyr::filter(
               (!is.na(.data$value_as_concept_id) & .data$value_as_concept_id != 0) |
                 !is.na(.data$value_as_number) |
-                !is.na(.data$value_as_string)
+                !is.na(.data$value_source_value)
             )
         } else {
           res <- res |>
@@ -265,7 +265,7 @@ getConceptEpisodes <- function(subset,
             if (eventDate) c("event_date" = date),
             if (measurement) "value_as_concept_id",
             if (measurement) "value_as_number",
-            if (measurement) "value_as_string",
+            if (measurement) "value_source_value",
             if (measurement) "unit_concept_id"
           )))
       }) |>
@@ -551,7 +551,7 @@ getMeasurementQuery <- function(values, conceptSet) {
     purrr::map(\(vals) {
       range <- vals$value_as_number
       concept <- vals$value_as_concept_id
-      string <- vals$value_as_string
+      string <- vals$value_source_value
       unit <- vals$unit_concept_id
       label <- vals$label
       if (!is.null(range)) {
@@ -581,7 +581,7 @@ getMeasurementQuery <- function(values, conceptSet) {
         q2 <- NULL
       }
       if (!is.null(string)) {
-        q4 <- paste0(".data$value_as_string == !!", deparse(string))
+        q4 <- paste0(".data$value_source_value == !!", deparse(string))
       } else {
         q4 <- NULL
       }
@@ -1123,7 +1123,7 @@ emptyRecords <- function(cdm, eventDate = FALSE, measurement = FALSE) {
         event_date = as.Date(NA_character_),
         value_as_concept_id = NA_integer_,
         value_as_number = NA_real_,
-        value_as_string = NA_character_,
+        value_source_value = NA_character_,
         unit_concept_id = NA_integer_
       )
   } else {
@@ -1149,7 +1149,7 @@ emptyEpisodes <- function(cdm, measurement = FALSE) {
       dplyr::mutate(
         value_as_concept_id = NA_integer_,
         value_as_number = NA_real_,
-        value_as_string = NA_character_,
+        value_source_value = NA_character_,
         unit_concept_id = NA_integer_
       )
   } else {

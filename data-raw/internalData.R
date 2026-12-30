@@ -904,15 +904,15 @@ indexDefinitions$electronic_frailty_index_2 <- list(
     type = "measurement",
     concept_set = "smoker_measurement",
     lookback_days = Inf,
-    list(
+    values = list(
       list(
         label = "smoker_yes",
-        value_as_string = "yes",
+        value_source_value = "yes",
         score = 0.012
       ),
       list(
         label = "smoker_ex",
-        value_as_string = "ex",
+        value_source_value = "ex",
         score = 0
       )
     ),
