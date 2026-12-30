@@ -27,6 +27,7 @@ test_that("addBMI selects and categorises BMI measurements", {
         measurement_date = as.Date("2000-01-01") + c(1, 10, 20, -1, 19),
         value_as_number = c(30, 20, 25, 27, NA_real_),
         value_as_concept_id = c(NA_integer_, NA_integer_, NA_integer_, NA_integer_, 1L),
+        value_source_value = NA_character_,
         unit_concept_id = 0L,
         measurement_type_concept_id = 0L
       ),
@@ -213,6 +214,7 @@ test_that("BMI cohorts use the latest eligible measurement within observation", 
         measurement_date = start + c(-1, 1, 1, 4, 6, 8),
         value_as_number = c(40, 20, 28, 30, NA_real_, 0),
         value_as_concept_id = c(NA_integer_, NA_integer_, NA_integer_, NA_integer_, 1L, NA_integer_),
+        value_source_value = NA_character_,
         unit_concept_id = 0L, measurement_type_concept_id = 0L
       ),
       concept = dplyr::tibble(

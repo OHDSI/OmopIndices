@@ -20,13 +20,15 @@ test_that("measurement definitions select and score eligible records", {
         value_as_number = c(20, 100, 30, 10, 25, 18.5, 22, 28, 30, 20, 30),
         value_as_concept_id = c(100L, 200L, 200L, 200L, 200L, 100L,
                                 100L, 200L, 200L, 100L, 200L),
+        value_source_value = NA_character_,
         unit_concept_id = c(1L, 4L, 1L, 1L, 3L, rep(1L, 6)),
         measurement_type_concept_id = 0L
       ),
       observation = dplyr::tibble(
         observation_id = 1L, person_id = 7L, observation_concept_id = 2L,
         observation_date = start + 10, value_as_number = 27,
-        value_as_concept_id = 200L, unit_concept_id = 1L,
+        value_as_concept_id = 200L, value_source_value = NA_character_,
+        unit_concept_id = 1L,
         observation_type_concept_id = 0L
       ),
       concept = dplyr::tibble(

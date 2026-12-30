@@ -153,14 +153,17 @@ getConceptRecords <- function(index,
           res <- res |>
             dplyr::filter(
               (!is.na(.data$value_as_concept_id) & .data$value_as_concept_id != 0) |
-                !is.na(.data$value_as_number)
+                !is.na(.data$value_as_number) |
+                !is.na(.data$value_source_value)
             )
         }
         res |>
           dplyr::select(dplyr::any_of(c(
             "person_id", "index_date", "group_name", "group_hierarchy", "score",
             if (eventDate || measurement) c("event_date" = date),
-            if (measurement) c("value_as_concept_id", "value_as_number", "unit_concept_id")
+            if (measurement) c(
+              "value_as_concept_id", "value_as_number", "value_source_value", "unit_concept_id"
+            )
           )))
       }) |>
       purrr::reduce(dplyr::union_all)
@@ -215,7 +218,8 @@ getConceptEpisodes <- function(subset,
           res <- res |>
             dplyr::filter(
               (!is.na(.data$value_as_concept_id) & .data$value_as_concept_id != 0) |
-                !is.na(.data$value_as_number)
+                !is.na(.data$value_as_number) |
+                !is.na(.data$value_source_value)
             )
         } else {
           res <- res |>
@@ -261,6 +265,7 @@ getConceptEpisodes <- function(subset,
             if (eventDate) c("event_date" = date),
             if (measurement) "value_as_concept_id",
             if (measurement) "value_as_number",
+            if (measurement) "value_source_value",
             if (measurement) "unit_concept_id"
           )))
       }) |>
@@ -525,7 +530,9 @@ getMeasurementEpisodes <- function(subset, comp, conceptSet, scoreTable) {
   cdm <- omopgenerics::insertTable(cdm = cdm, name = nm4, table = scoreTable)
   x <- x |>
     dplyr::inner_join(cdm[[nm4]], by = "concept_set") |>
-    dplyr::select(!"concept_set") |>
+    dplyr::select(
+      "person_id", "start_date", "end_date", "group_name", "group_hierarchy", "score"
+    ) |>
     dplyr::compute(name = tmpName)
 
   omopgenerics::dropSourceTable(cdm = cdm, name = c(nm2, nm3, nm4))
@@ -546,6 +553,7 @@ getMeasurementQuery <- function(values, conceptSet) {
     purrr::map(\(vals) {
       range <- vals$value_as_number
       concept <- vals$value_as_concept_id
+      string <- vals$value_source_value
       unit <- vals$unit_concept_id
       label <- vals$label
       if (!is.null(range)) {
@@ -574,15 +582,20 @@ getMeasurementQuery <- function(values, conceptSet) {
       } else {
         q2 <- NULL
       }
+      if (!is.null(string)) {
+        q4 <- paste0(".data$value_source_value == !!", deparse(string))
+      } else {
+        q4 <- NULL
+      }
       if (!is.null(unit)) {
         q3 <- paste0(".data$unit_concept_id %in% !!conceptSet[['", unit, "']]")
       } else {
         q3 <- NULL
       }
-      if (is.null(q1) && is.null(q2)) {
+      if (is.null(q1) && is.null(q2) && is.null(q4)) {
         q <- "FALSE"
       } else {
-        q <- paste0(c(q1, q2, q3), collapse = " & ")
+        q <- paste0(c(q1, q2, q3, q4), collapse = " & ")
       }
       paste0(q, " ~ '", label, "'")
     }) |>
@@ -1073,6 +1086,7 @@ getBaselineRecords <- function(index, comp, scoreTable) {
       group_hierarchy = !!score$group_hierarchy,
       score = !!score$score
     ) |>
+    dplyr::select("person_id", "index_date", "group_name", "group_hierarchy", "score") |>
     dplyr::compute(name = comp$tmp_name)
 }
 getBaselineEpisodes <- function(subset, comp, scoreTable) {
@@ -1112,6 +1126,7 @@ emptyRecords <- function(cdm, eventDate = FALSE, measurement = FALSE) {
         event_date = as.Date(NA_character_),
         value_as_concept_id = NA_integer_,
         value_as_number = NA_real_,
+        value_source_value = NA_character_,
         unit_concept_id = NA_integer_
       )
   } else {
@@ -1137,6 +1152,7 @@ emptyEpisodes <- function(cdm, measurement = FALSE) {
       dplyr::mutate(
         value_as_concept_id = NA_integer_,
         value_as_number = NA_real_,
+        value_source_value = NA_character_,
         unit_concept_id = NA_integer_
       )
   } else {
